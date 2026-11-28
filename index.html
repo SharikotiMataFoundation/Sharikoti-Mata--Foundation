@@ -115,7 +115,7 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <p class="note">यह स्क्रीन केवल सक्रिय Director खाते के लिए है। पहले साझा रजिस्टर सूची प्रकाशित करें, फिर सदस्य चुनकर View और Add की अनुमति दें। डेटाबेस की RLS नीति अंतिम सुरक्षा लागू करती है।</p>
 <div id="permissionManagerStatus" class="permission-status" aria-live="polite">अनुमति प्रबंधक लोड हो रहा है…</div>
 <div id="permissionManagerControls" class="hidden">
-<button class="secondary full" id="publishRegistersBtn" onclick="publishRegisterDefinitions()">📚 वर्तमान रजिस्टर सूची साझा डेटाबेस में प्रकाशित करें</button>
+<button class="secondary full" id="publishRegistersBtn" onclick="publishRegisterDefinitions()">📚 रजिस्टर सूची प्रकाशित / अपडेट करें</button>
 <label for="permissionMemberSelect">सदस्य चुनें</label><select id="permissionMemberSelect" onchange="renderPermissionRows()"><option value="">सदस्य चुनें</option></select>
 <div class="permission-row permission-head"><span>रजिस्टर</span><span>View</span><span>Add</span></div>
 <div id="permissionRows"><p class="note">पहले सदस्य चुनें।</p></div>
@@ -377,7 +377,7 @@ async function refreshPermissionManager(){
  const select=document.getElementById('permissionMemberSelect');const previous=select.value;
  select.innerHTML='<option value="">सदस्य चुनें</option>'+permissionMembers.map(m=>'<option value="'+esc(m.user_id)+'">'+esc(m.role.toUpperCase())+' · '+esc(m.user_id.slice(0,8))+(m.district_code?' · '+esc(m.district_code):'')+'</option>').join('');
  document.getElementById('permissionManagerControls').classList.remove('hidden');
- document.getElementById('publishRegistersBtn').classList.toggle('hidden',permissionRegisters.length>0);
+ document.getElementById('publishRegistersBtn').classList.remove('hidden');
  if(previous&&permissionMembers.some(m=>m.user_id===previous))select.value=previous;
  renderPermissionRows();
  permissionStatus(permissionRegisters.length?'सदस्य: '+permissionMembers.length+' · साझा रजिस्टर: '+permissionRegisters.length+' · अनुमति सूची तैयार।':'सदस्य: '+permissionMembers.length+' · अभी साझा रजिस्टर प्रकाशित नहीं हैं। पहले ऊपर वाला बटन दबाएँ।');
