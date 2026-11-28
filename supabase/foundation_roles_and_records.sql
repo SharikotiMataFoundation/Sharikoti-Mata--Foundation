@@ -64,7 +64,6 @@ as $
     and m.status = 'active'
   limit 1;
 $;
-
 create or replace function public.smf_is_foundation_director(p_foundation_id uuid)
 returns boolean
 language sql
