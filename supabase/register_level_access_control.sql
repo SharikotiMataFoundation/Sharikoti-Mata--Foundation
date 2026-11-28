@@ -50,6 +50,7 @@ create policy smf_register_permissions_director_insert
 on public.smf_foundation_register_permissions for insert to authenticated
 with check (
   public.smf_is_foundation_director(foundation_id)
+  and granted_by = auth.uid()
   and exists (
     select 1
     from public.smf_foundation_members m
@@ -67,12 +68,11 @@ on public.smf_foundation_register_permissions for update to authenticated
 using (public.smf_is_foundation_director(foundation_id))
 with check (
   public.smf_is_foundation_director(foundation_id)
-  and granted_by = auth.uid()
   and exists (
     select 1
     from public.smf_foundation_members m
-    where m.foundation_id = foundation_id
-      and m.user_id = user_id
+    where m.foundation_id = smf_foundation_register_permissions.foundation_id
+      and m.user_id = smf_foundation_register_permissions.user_id
       and m.status = 'active'
       and m.role in ('ceo','employee','district_rep')
   )
