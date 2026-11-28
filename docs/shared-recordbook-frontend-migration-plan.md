@@ -67,6 +67,14 @@ The legacy `smf_recordbook_cloud` table must remain untouched until the shared m
    - Before employee accounts are enabled, choose a secure provisioning method (for example, an authenticated Edge Function using server-side service-role credentials) and define how each employee receives/reset credentials without paid SMS.
    - Director alone may assign role and district; clients must not be allowed to self-select or elevate their role.
 
+## Director permission manager UI prototype
+
+- `index.html` now contains a Director-only permission manager, gated by an active `director` membership lookup.
+- The Director can explicitly publish the current browser's register names/column definitions to `smf_foundation_registers`; this action does not upload record rows or attachments.
+- The Director can select an active CEO/employee/district representative and save View/Add grants in `smf_foundation_register_permissions`.
+- Member options currently show role and a shortened Auth user ID because the current membership schema does not store a display name. A future secure provisioning flow should add and maintain member display names.
+- The UI does not activate shared record loading/saving, does not import legacy data, and does not disable the old per-user JSON sync. It is a gated prototype pending SQL application and end-to-end RLS tests.
+
 ## Security and schema items to resolve before enabling employees
 
 - Confirmed access rule: CEO and employee can read only their own records and add records for themselves. Neither can edit/delete records; only the Director can update/delete. The Director can see all Foundation records.
