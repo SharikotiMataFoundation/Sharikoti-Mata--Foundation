@@ -92,6 +92,12 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <p class="note" style="margin-top:9px">रिकॉर्ड पहले इस ब्राउज़र में सुरक्षित रहते हैं। Foundation अकाउंट से लॉगिन होने पर क्लाउड में भी सिंक होते हैं। समय-समय पर बैकअप डाउनलोड रखें।</p>
 </section>
 
+<section class="card" id="complianceAlerts">
+<h2>⏰ अनुपालन रिमाइंडर</h2>
+<p class="note">ROC/कानूनी नियत तारीखें Compliance Register में दर्ज करें। यह सूची केवल आपके दर्ज किए गए दिनांक दिखाती है; कोई कानूनी तारीख अपने-आप निर्धारित नहीं की जाती।</p>
+<div id="complianceAlertList" class="note">अनुपालन की तारीखें देखने के लिए रजिस्टर में विवरण जोड़ें।</div>
+</section>
+
 <section class="card">
 <h2>📚 रजिस्टर</h2>
 <div id="regList"></div>
@@ -262,6 +268,7 @@ function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));re
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function money(v){const n=Number(String(v||'0').replace(/[,₹\s]/g,''));return Number.isFinite(n)?n:0}
 function render(){
+ renderComplianceAlerts();
  document.getElementById('countStaff').textContent=(regs.find(r=>r.id==='staff')?.data.length)||0;
  document.getElementById('countCow').textContent=(regs.find(r=>r.id==='gauvansh')?.data.length)||0;
  document.getElementById('countRegs').textContent=regs.length;
@@ -271,6 +278,8 @@ function render(){
  document.getElementById('regList').innerHTML=regs.map(r=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:1px solid #d8e2dc;border-radius:9px;margin:5px 0"><div><b>${esc(r.name)}</b><br><span class="pill">${r.data.length} रिकॉर्ड · ${r.cols.length} कॉलम</span></div><button onclick="selectReg('${esc(r.id)}')">खोलें</button></div>`).join('');
  renderTable();
 }
+function parseComplianceDate(value){const v=String(value||'').trim();if(!v)return null;let m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));m=v.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);if(m)return new Date(Number(m[3]),Number(m[2])-1,Number(m[1]));return null;}
+function renderComplianceAlerts(){const el=document.getElementById('complianceAlertList');if(!el)return;const r=regs.find(x=>x.id==='compliance_calendar');const items=(r?.data||[]).map(row=>({name:row[0]||'अनुपालन',fy:row[1]||'',due:parseComplianceDate(row[3]),owner:row[4]||'',status:row[5]||'लंबित'})).filter(x=>x.due&&!Number.isNaN(x.due.getTime())).sort((a,b)=>a.due-b.due);if(!items.length){el.textContent='अभी कोई सत्यापित नियत तारीख दर्ज नहीं है। Compliance Calendar में नियत तारीख (CA/CS से सत्यापित) भरें।';return;}const today=new Date();today.setHours(0,0,0,0);el.innerHTML=items.map(x=>{const d=new Date(x.due);d.setHours(0,0,0,0);const days=Math.round((d-today)/86400000);const label=days<0?Math.abs(days)+' दिन बीत चुके':days===0?'आज नियत':days+' दिन शेष';const color=days<0?'#b42318':days<=30?'#9a6700':'#167044';return '<div style="padding:9px;margin:6px 0;border:1px solid #d8e2dc;border-left:4px solid '+color+';border-radius:8px"><b>'+esc(x.name)+'</b><br><span>नियत तारीख: '+esc(d.toLocaleDateString('en-GB'))+' · '+esc(label)+'</span><br><small>वित्तीय वर्ष: '+esc(x.fy)+' · जिम्मेदार: '+esc(x.owner)+' · स्थिति: '+esc(x.status)+'</small></div>';}).join('');}
 function selectReg(id){currentReg=id;renderTable();document.getElementById('tableArea').scrollIntoView({behavior:'smooth',block:'start'})}
 function renderTable(){
  const r=regs.find(x=>x.id===currentReg);if(!r)return;
