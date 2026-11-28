@@ -97,7 +97,10 @@ drop policy if exists smf_register_permissions_self_or_director_read
 create policy smf_register_permissions_self_or_director_read
 on public.smf_foundation_register_permissions for select to authenticated
 using (
-  user_id = auth.uid()
+  (
+    user_id = auth.uid()
+    and public.smf_member_role(foundation_id) is not null
+  )
   or public.smf_is_foundation_director(foundation_id)
 );
 
@@ -155,6 +158,7 @@ using (
       and p.register_key = smf_foundation_registers.register_key
       and p.user_id = auth.uid()
       and p.can_read
+      and public.smf_member_role(smf_foundation_registers.foundation_id) is not null
   )
 );
 
