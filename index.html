@@ -463,7 +463,12 @@ async function importLocalRecordsToCloud(){
   if(!confirm('JSON बैकअप डाउनलोड शुरू हुआ है। कृपया पहले डाउनलोड फोल्डर में बैकअप फाइल दिखाई देना सुनिश्चित करें। क्या आप नीचे दिखाए गए वास्तविक स्थानीय रिकॉर्ड क्लाउड में अपलोड करना चाहते हैं? डिफॉल्ट नमूना प्रविष्टियाँ हटाई गई हैं। यह पहला क्लाउड रिकॉर्ड बनाएगा।'))return;
   const {error:saveError}=await cloudClient.from('smf_recordbook_cloud').upsert({owner_id:cloudUser.id,record_data:uploadRegs,updated_at:new Date().toISOString()},{onConflict:'owner_id'});
   if(saveError)throw saveError;
-  cloudReady=true;setCloudRecoveryActions(false,false);cloudMessage('☁️ आपकी स्पष्ट अनुमति से स्थानीय रिकॉर्ड क्लाउड में अपलोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
+  // Keep the browser copy identical to the sanitized payload. Otherwise a later
+  // legacy sync could re-upload the seeded/demo rows that were excluded above.
+  regs=uploadRegs;
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));
+  render();
+  cloudReady=true;setCloudRecoveryActions(false,false);cloudMessage('☁️ आपकी स्पष्ट अनुमति से साफ़ किए गए स्थानीय रिकॉर्ड क्लाउड में अपलोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
  }catch(e){cloudReady=false;cloudMessage('अपलोड नहीं हुआ; स्थानीय रिकॉर्ड सुरक्षित हैं। '+(e.message||'क्लाउड/RLS जाँचें।'));}
 }
 async function loadCloudRecordsAfterBackup(){
