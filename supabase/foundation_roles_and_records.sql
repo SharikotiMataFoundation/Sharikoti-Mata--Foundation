@@ -131,7 +131,13 @@ with check (
 drop policy if exists smf_members_director_update on public.smf_foundation_members;
 create policy smf_members_director_update
 on public.smf_foundation_members for update to authenticated
-using (public.smf_is_foundation_director(foundation_id))
+-- The existing target row must already be a non-Director member.
+-- This prevents a Director from demoting or modifying another Director row.
+using (
+  public.smf_is_foundation_director(foundation_id)
+  and role in ('ceo','employee','district_rep')
+  and user_id <> auth.uid()
+)
 with check (
   public.smf_is_foundation_director(foundation_id)
   and role in ('ceo','employee','district_rep')
