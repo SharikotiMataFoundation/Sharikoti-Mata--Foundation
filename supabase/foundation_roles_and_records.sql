@@ -123,18 +123,30 @@ using (
 drop policy if exists smf_members_director_insert on public.smf_foundation_members;
 create policy smf_members_director_insert
 on public.smf_foundation_members for insert to authenticated
-with check (public.smf_is_foundation_director(foundation_id));
+with check (
+  public.smf_is_foundation_director(foundation_id)
+  and role in ('ceo','employee','district_rep')
+  and user_id <> auth.uid()
+);
 
 drop policy if exists smf_members_director_update on public.smf_foundation_members;
 create policy smf_members_director_update
 on public.smf_foundation_members for update to authenticated
 using (public.smf_is_foundation_director(foundation_id))
-with check (public.smf_is_foundation_director(foundation_id));
+with check (
+  public.smf_is_foundation_director(foundation_id)
+  and role in ('ceo','employee','district_rep')
+  and user_id <> auth.uid()
+);
 
 drop policy if exists smf_members_director_delete on public.smf_foundation_members;
 create policy smf_members_director_delete
 on public.smf_foundation_members for delete to authenticated
-using (public.smf_is_foundation_director(foundation_id));
+using (
+  public.smf_is_foundation_director(foundation_id)
+  and user_id <> auth.uid()
+  and role <> 'director'
+);
 
 -- Director can read every Foundation record. Other active roles can read only
 -- records assigned to their own auth user id.
@@ -150,7 +162,8 @@ using (
   or (
     owner_user_id = auth.uid()
     and public.smf_member_role(foundation_id) = 'district_rep'
-    and district_code is not distinct from public.smf_member_district(foundation_id)
+    and public.smf_member_district(foundation_id) is not null
+    and district_code = public.smf_member_district(foundation_id)
   )
 );
 
