@@ -10,6 +10,38 @@
 
 begin;
 
+-- Every shared record must point to a register definition belonging to the
+-- same Foundation. RESTRICT prevents deleting a register that still has data.
+-- Fail clearly rather than silently orphaning or deleting existing records.
+do $
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'smf_records_foundation_register_fk'
+      and conrelid = 'public.smf_foundation_records'::regclass
+  ) then
+    if exists (
+      select 1
+      from public.smf_foundation_records rec
+      left join public.smf_foundation_registers reg
+        on reg.foundation_id = rec.foundation_id
+       and reg.register_key = rec.register_key
+      where reg.foundation_id is null
+    ) then
+      raise exception
+        'Cannot add register foreign key: one or more records reference a missing Foundation register definition. Resolve those rows before retrying.';
+    end if;
+
+    alter table public.smf_foundation_records
+      add constraint smf_records_foundation_register_fk
+      foreign key (foundation_id, register_key)
+      references public.smf_foundation_registers (foundation_id, register_key)
+      on delete restrict;
+  end if;
+end
+$;
+
 create table if not exists public.smf_foundation_register_permissions (
   foundation_id uuid not null,
   user_id uuid not null,
