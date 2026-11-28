@@ -66,7 +66,7 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <label for="cloudPassword">पासवर्ड</label><input id="cloudPassword" type="password" autocomplete="current-password" placeholder="पासवर्ड">
 <div class="grid" style="margin-top:10px"><button onclick="cloudLogin()">लॉगिन करें</button></div><p class="note">नया कर्मचारी/सदस्य अकाउंट केवल Director की स्वीकृत प्रक्रिया से बनाया जाएगा।</p>
 </div>
-<div id="cloudSignedIn" class="hidden"><p id="cloudUserLabel" class="note"></p><button class="danger" onclick="cloudLogout()">लॉगआउट</button></div>
+<div id="cloudSignedIn" class="hidden"><p id="cloudUserLabel" class="note"></p><button id="cloudImportLocalBtn" class="secondary hidden" onclick="importLocalRecordsToCloud()">💾 बैकअप के बाद स्थानीय रिकॉर्ड क्लाउड में भेजें</button><button id="cloudLoadRemoteBtn" class="secondary hidden" onclick="loadCloudRecordsAfterBackup()">☁️ बैकअप के बाद क्लाउड रिकॉर्ड लोड करें</button><button class="danger" onclick="cloudLogout()">लॉगआउट</button></div>
 <p id="cloudStatus" class="note" aria-live="polite">क्लाउड कनेक्शन तैयार हो रहा है…</p>
 </section>
 <main id="appMain" class="hidden">
@@ -407,37 +407,64 @@ async function saveMemberPermissions(){
  await refreshPermissionManager();document.getElementById('permissionMemberSelect').value=target;renderPermissionRows();permissionStatus('चयनित सदस्य की रजिस्टर-वार अनुमतियाँ सेव हो गईं।');
 }
 
+let pendingCloudRecordData=null;
 function cloudMessage(msg){const el=document.getElementById('cloudStatus');if(el)el.textContent=msg;}
 function showCloudUser(){document.getElementById('cloudSignedOut').classList.toggle('hidden',!!cloudUser);document.getElementById('cloudSignedIn').classList.toggle('hidden',!cloudUser);document.getElementById('cloudUserLabel').textContent=cloudUser?'लॉगिन: '+cloudUser.email:'';}
+function setCloudRecoveryActions(importLocal,loadRemote){const a=document.getElementById('cloudImportLocalBtn'),b=document.getElementById('cloudLoadRemoteBtn');if(a)a.classList.toggle('hidden',!importLocal);if(b)b.classList.toggle('hidden',!loadRemote);}
+function getSavedLocalRegs(){for(const key of [STORAGE_KEY,OLD_STORAGE_KEY]){try{const value=JSON.parse(localStorage.getItem(key));if(Array.isArray(value)&&value.length)return normalizeRegs(value);}catch(e){}}return null;}
 function scheduleCloudSave(){if(!cloudClient||!cloudUser||!cloudReady)return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(saveCloudNow,900);}
 async function saveCloudNow(){if(!cloudClient||!cloudUser||!cloudReady)return;try{const {error}=await cloudClient.from('smf_recordbook_cloud').upsert({owner_id:cloudUser.id,record_data:regs,updated_at:new Date().toISOString()},{onConflict:'owner_id'});if(error)throw error;cloudMessage('☁️ क्लाउड सिंक पूरा हुआ।');}catch(e){cloudMessage('क्लाउड सेव नहीं हुआ: '+(e.message||'टेबल/RLS सेटिंग जाँचें।'));}}
 function setAppVisibility(visible){const main=document.getElementById('appMain');const nav=document.querySelector('.bottom');if(main)main.classList.toggle('hidden',!visible);if(nav)nav.classList.toggle('hidden',!visible);}
 async function loadCloudForUser(user){
- cloudUser=user;cloudReady=false;showCloudUser();setAppVisibility(false);
+ cloudUser=user;cloudReady=false;pendingCloudRecordData=null;showCloudUser();setCloudRecoveryActions(false,false);setAppVisibility(false);
  cloudMessage('Foundation सदस्यता और भूमिका की जाँच हो रही है…');
  try{
   const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status').eq('user_id',user.id).eq('status','active').maybeSingle();
   if(memberError)throw memberError;
-  if(!membership){
-   cloudMessage('इस अकाउंट को Foundation की सक्रिय सदस्यता नहीं मिली। पुराने व्यक्तिगत क्लाउड रिकॉर्ड नहीं खोले गए। Director से संपर्क करें।');
-   return;
-  }
-  if(membership.role!=='director'){
-   cloudMessage('आपकी भूमिका ('+membership.role+') दर्ज है, लेकिन साझा कर्मचारी RecordBook अभी तैयार नहीं है। सुरक्षा के लिए इस खाते को पुराने व्यक्तिगत रिकॉर्ड सिस्टम में प्रवेश नहीं दिया गया है।');
-   return;
-  }
-  cloudReady=true;setAppVisibility(true);cloudMessage('Director सत्यापित। पुराने Director रिकॉर्ड लोड हो रहे हैं…');
+  if(!membership){cloudMessage('इस अकाउंट को Foundation की सक्रिय सदस्यता नहीं मिली। पुराने व्यक्तिगत क्लाउड रिकॉर्ड नहीं खोले गए। Director से संपर्क करें।');return;}
+  if(membership.role!=='director'){cloudMessage('आपकी भूमिका ('+membership.role+') दर्ज है, लेकिन साझा कर्मचारी RecordBook अभी तैयार नहीं है। सुरक्षा के लिए इस खाते को पुराने व्यक्तिगत रिकॉर्ड सिस्टम में प्रवेश नहीं दिया गया है।');return;}
   const {data,error}=await cloudClient.from('smf_recordbook_cloud').select('record_data').eq('owner_id',user.id).maybeSingle();
   if(error)throw error;
-  if(data&&Array.isArray(data.record_data)){regs=normalizeRegs(data.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ Director क्लाउड रिकॉर्ड लोड हो गए।');}
-  else{await saveCloudNow();cloudMessage('☁️ Director अकाउंट के लिए क्लाउड रिकॉर्ड तैयार हैं।');}
-  startCloudRealtime(user);await initPermissionManager(user);
- }catch(e){cloudReady=false;setAppVisibility(false);cloudMessage('सुरक्षा/क्लाउड जाँच पूरी नहीं हुई; रिकॉर्ड सिस्टम बंद रखा गया है। '+(e.message||'Supabase SQL/RLS जाँचें।'));}
+  if(data&&Array.isArray(data.record_data)){
+   const remoteRegs=normalizeRegs(data.record_data),localRegs=getSavedLocalRegs();
+   if(localRegs&&JSON.stringify(localRegs)!==JSON.stringify(remoteRegs)){
+    regs=localRegs;render();pendingCloudRecordData=remoteRegs;setAppVisibility(true);setCloudRecoveryActions(false,true);
+    cloudMessage('⚠️ इस मोबाइल के स्थानीय रिकॉर्ड और क्लाउड रिकॉर्ड अलग हैं। स्थानीय रिकॉर्ड सुरक्षित रखे हैं। पहले बैकअप डाउनलोड करें, फिर क्लाउड रिकॉर्ड लोड करने का निर्णय लें।');return;
+   }
+   regs=remoteRegs;localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudReady=true;setAppVisibility(true);
+   cloudMessage('☁️ Director क्लाउड रिकॉर्ड लोड हो गए।');startCloudRealtime(user);await initPermissionManager(user);return;
+  }
+  cloudReady=false;render();setAppVisibility(true);setCloudRecoveryActions(true,false);
+  cloudMessage('Director सत्यापित। इस अकाउंट में अभी क्लाउड रिकॉर्ड नहीं हैं। स्थानीय रिकॉर्ड अपने-आप अपलोड नहीं होंगे। पहले बैकअप डाउनलोड करें; फिर चाहें तो स्पष्ट अनुमति देकर क्लाउड में भेजें।');
+ }catch(e){cloudReady=false;setCloudRecoveryActions(false,false);setAppVisibility(false);cloudMessage('सुरक्षा/क्लाउड जाँच पूरी नहीं हुई; रिकॉर्ड सिस्टम बंद रखा गया है। '+(e.message||'Supabase SQL/RLS जाँचें।'));}
+}
+async function importLocalRecordsToCloud(){
+ if(!cloudClient||!cloudUser||cloudReady)return;
+ try{
+  const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status').eq('user_id',cloudUser.id).eq('status','active').maybeSingle();
+  if(memberError)throw memberError;
+  if(!membership||membership.role!=='director'){setCloudRecoveryActions(false,false);setAppVisibility(false);cloudMessage('Director सदस्यता की पुष्टि नहीं हुई; अपलोड रोक दिया गया।');return;}
+  const {data:existing,error}=await cloudClient.from('smf_recordbook_cloud').select('record_data').eq('owner_id',cloudUser.id).maybeSingle();
+  if(error)throw error;
+  if(existing&&Array.isArray(existing.record_data)){await loadCloudForUser(cloudUser);return;}
+  backupJSON();
+  if(!confirm('बैकअप डाउनलोड शुरू किया गया है। क्या आप इस मोबाइल पर अभी दिख रहे सभी स्थानीय रजिस्टर और संलग्नक क्लाउड में अपलोड करना चाहते हैं? यह पहला क्लाउड रिकॉर्ड बनाएगा।'))return;
+  const {error:saveError}=await cloudClient.from('smf_recordbook_cloud').upsert({owner_id:cloudUser.id,record_data:regs,updated_at:new Date().toISOString()},{onConflict:'owner_id'});
+  if(saveError)throw saveError;
+  cloudReady=true;setCloudRecoveryActions(false,false);cloudMessage('☁️ आपकी स्पष्ट अनुमति से स्थानीय रिकॉर्ड क्लाउड में अपलोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
+ }catch(e){cloudReady=false;cloudMessage('अपलोड नहीं हुआ; स्थानीय रिकॉर्ड सुरक्षित हैं। '+(e.message||'क्लाउड/RLS जाँचें।'));}
+}
+async function loadCloudRecordsAfterBackup(){
+ if(!cloudUser||!Array.isArray(pendingCloudRecordData))return;
+ backupJSON();
+ if(!confirm('बैकअप डाउनलोड शुरू किया गया है। क्या आप क्लाउड रिकॉर्ड इस मोबाइल पर लोड करना चाहते हैं? इससे केवल इस ब्राउज़र की स्थानीय कॉपी बदलेगी; क्लाउड रिकॉर्ड नहीं बदलेंगे।'))return;
+ regs=normalizeRegs(pendingCloudRecordData);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();pendingCloudRecordData=null;cloudReady=true;setCloudRecoveryActions(false,false);setAppVisibility(true);
+ cloudMessage('☁️ क्लाउड रिकॉर्ड लोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
 }
 function startCloudRealtime(user){if(!cloudClient||!user)return;if(cloudChannel){cloudClient.removeChannel(cloudChannel);cloudChannel=null;}cloudChannel=cloudClient.channel('smf-recordbook-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'smf_recordbook_cloud',filter:'owner_id=eq.'+user.id},payload=>{if(!payload.new||!Array.isArray(payload.new.record_data)||payload.new.owner_id!==user.id)return;clearTimeout(cloudSaveTimer);cloudApplyingRemote=true;try{regs=normalizeRegs(payload.new.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ दूसरे डिवाइस से आए बदलाव सिंक हो गए।');}catch(e){cloudMessage('दूसरे डिवाइस का डेटा लागू नहीं हो सका।');}finally{cloudApplyingRemote=false;}}).subscribe(status=>{if(status==='SUBSCRIBED')cloudMessage('☁️ ऑनलाइन क्लाउड और लाइव सिंक चालू है।');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')cloudMessage('क्लाउड रिकॉर्ड सेव होंगे; लाइव सिंक कनेक्शन उपलब्ध नहीं है।');});}
 async function cloudLogin(){if(!cloudClient){cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट चालू करके पेज रिफ्रेश करें।');return;}const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;if(!email||!password){cloudMessage('ईमेल और पासवर्ड भरें।');return;}cloudMessage('लॉगिन हो रहा है…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error){cloudMessage('लॉगिन नहीं हुआ: '+error.message);return;}await loadCloudForUser(data.user);}
 
-async function cloudLogout(){if(!cloudClient)return;if(cloudChannel){await cloudClient.removeChannel(cloudChannel);cloudChannel=null;}clearTimeout(cloudSaveTimer);await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;showCloudUser();setAppVisibility(false);cloudMessage('लॉगआउट हो गया। RecordBook देखने के लिए Director लॉगिन करें। स्थानीय बैकअप सुरक्षित रहेगा।');}
+async function cloudLogout(){if(!cloudClient)return;if(cloudChannel){await cloudClient.removeChannel(cloudChannel);cloudChannel=null;}clearTimeout(cloudSaveTimer);await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;pendingCloudRecordData=null;setCloudRecoveryActions(false,false);showCloudUser();setAppVisibility(false);cloudMessage('लॉगआउट हो गया। RecordBook देखने के लिए Director लॉगिन करें। स्थानीय बैकअप सुरक्षित रहेगा।');}
 async function initCloud(){if(!cloudClient){setAppVisibility(false);cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट जाँचें।');return;}const {data,error}=await cloudClient.auth.getSession();if(error){setAppVisibility(false);cloudMessage(error.message);return;}if(data.session?.user)await loadCloudForUser(data.session.user);else{showCloudUser();setAppVisibility(false);cloudMessage('RecordBook खोलने के लिए Foundation Director लॉगिन करें। बिना सत्यापित सदस्यता के रिकॉर्ड नहीं दिखाए जाएंगे।');}}
 render();loadLogo();setStatus('रिकॉर्ड इसी मोबाइल/ब्राउज़र में सेव होते हैं। सुरक्षित रखने के लिए बैकअप डाउनलोड करें।');initCloud();
 </script>
