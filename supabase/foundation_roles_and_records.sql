@@ -39,7 +39,7 @@ returns text
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select m.role
   from public.smf_foundation_members m
@@ -49,20 +49,38 @@ as $$
   limit 1;
 $$;
 
+
+create or replace function public.smf_member_district(p_foundation_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select m.district_code
+  from public.smf_foundation_members m
+  where m.foundation_id = p_foundation_id
+    and m.user_id = auth.uid()
+    and m.status = 'active'
+  limit 1;
+$;
+
 create or replace function public.smf_is_foundation_director(p_foundation_id uuid)
 returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select coalesce(public.smf_member_role(p_foundation_id) = 'director', false);
 $$;
 
 revoke all on function public.smf_member_role(uuid) from public;
 revoke all on function public.smf_is_foundation_director(uuid) from public;
+revoke all on function public.smf_member_district(uuid) from public;
 grant execute on function public.smf_member_role(uuid) to authenticated;
 grant execute on function public.smf_is_foundation_director(uuid) to authenticated;
+grant execute on function public.smf_member_district(uuid) to authenticated;
 
 create table if not exists public.smf_foundation_records (
   id uuid primary key default gen_random_uuid(),
@@ -127,7 +145,12 @@ using (
   public.smf_is_foundation_director(foundation_id)
   or (
     owner_user_id = auth.uid()
-    and public.smf_member_role(foundation_id) in ('ceo','employee','district_rep')
+    and public.smf_member_role(foundation_id) in ('ceo','employee')
+  )
+  or (
+    owner_user_id = auth.uid()
+    and public.smf_member_role(foundation_id) = 'district_rep'
+    and district_code is not distinct from public.smf_member_district(foundation_id)
   )
 );
 
@@ -140,7 +163,13 @@ with check (
   or (
     owner_user_id = auth.uid()
     and created_by = auth.uid()
-    and public.smf_member_role(foundation_id) in ('ceo','employee','district_rep')
+    and public.smf_member_role(foundation_id) in ('ceo','employee')
+  )
+  or (
+    owner_user_id = auth.uid()
+    and created_by = auth.uid()
+    and public.smf_member_role(foundation_id) = 'district_rep'
+    and district_code is not distinct from public.smf_member_district(foundation_id)
   )
 );
 
