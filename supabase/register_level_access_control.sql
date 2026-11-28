@@ -31,6 +31,31 @@ create table if not exists public.smf_foundation_register_permissions (
 create index if not exists smf_foundation_register_permissions_user_idx
   on public.smf_foundation_register_permissions (foundation_id, user_id);
 
+-- Preserve the original grant audit metadata on permission updates/upserts.
+-- A later Director may change can_read/can_add, but cannot rewrite who
+-- originally granted the permission or when it was first granted.
+create or replace function public.smf_preserve_register_permission_grant_metadata()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $
+begin
+  new.granted_by := old.granted_by;
+  new.granted_at := old.granted_at;
+  return new;
+end;
+$;
+
+revoke all on function public.smf_preserve_register_permission_grant_metadata()
+  from public, anon, authenticated;
+
+drop trigger if exists smf_preserve_register_permission_grant_metadata
+  on public.smf_foundation_register_permissions;
+create trigger smf_preserve_register_permission_grant_metadata
+before update on public.smf_foundation_register_permissions
+for each row
+execute function public.smf_preserve_register_permission_grant_metadata();
+
 alter table public.smf_foundation_register_permissions enable row level security;
 grant select, insert, update, delete
   on public.smf_foundation_register_permissions to authenticated;
