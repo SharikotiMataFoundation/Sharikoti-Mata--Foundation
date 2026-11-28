@@ -182,7 +182,8 @@ with check (
     owner_user_id = auth.uid()
     and created_by = auth.uid()
     and public.smf_member_role(foundation_id) = 'district_rep'
-    and district_code is not distinct from public.smf_member_district(foundation_id)
+    and public.smf_member_district(foundation_id) is not null
+    and district_code = public.smf_member_district(foundation_id)
   )
 );
 
