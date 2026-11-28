@@ -70,13 +70,13 @@ create or replace function public.smf_preserve_register_permission_grant_metadat
 returns trigger
 language plpgsql
 set search_path = pg_catalog, public
-as $
+as $smf_grant_audit$
 begin
   new.granted_by := old.granted_by;
   new.granted_at := old.granted_at;
   return new;
 end;
-$;
+$smf_grant_audit$;
 
 revoke all on function public.smf_preserve_register_permission_grant_metadata()
   from public, anon, authenticated;
