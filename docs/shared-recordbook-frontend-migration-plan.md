@@ -41,6 +41,7 @@ The legacy `smf_recordbook_cloud` table must remain untouched until the shared m
    - Map each JSON `record_data` to the existing row-array UI format without dropping unknown fields or attachment values.
    - Preserve record IDs separately from row indexes; row indexes are not stable identifiers.
    - Director-created/imported legacy rows are owned by the Director unless the Director explicitly reassigns them.
+- Confirmed Foundation access decision: CEO has the same record visibility as an employee—CEO can read only records they own and add new records for themselves. CEO cannot see all Foundation records.
    - Non-director inserts must set `owner_user_id = auth.uid()` and `created_by = auth.uid()`; district representatives must use their assigned `district_code`.
    - Only Director can update/delete records under the current proposed RLS rules. Hide edit/delete controls for non-directors as a usability measure, while relying on RLS as the actual security boundary.
 
@@ -68,7 +69,7 @@ The legacy `smf_recordbook_cloud` table must remain untouched until the shared m
 
 ## Security and schema items to resolve before enabling employees
 
-- PR #3 currently gives CEO and employee the same record visibility: own records only. Confirm whether CEO should see all Foundation records or only their own before changing policy.
+- Confirmed access rule: CEO and employee can read only their own records and add records for themselves. Neither can edit/delete records; only the Director can update/delete. The Director can see all Foundation records.
 - Confirm which register keys each employee role may read/add. The current membership schema does not contain per-register permissions.
 - District representative access is restricted by owner and assigned district, but the frontend must identify the correct district field for each district register and prevent arbitrary client-supplied district values. RLS must remain authoritative.
 - Review membership policies for role changes, deactivation, and preventing unauthorized Director promotion.
@@ -80,9 +81,10 @@ The legacy `smf_recordbook_cloud` table must remain untouched until the shared m
 
 - [ ] Director can see all Foundation registers and records across devices.
 - [ ] Director can create/edit/delete records and manage membership.
-- [ ] Employee can see only permitted registers and their own records, and can add records only for themselves.
+- [ ] CEO can read/add own records only; cannot see other users' records or edit/delete records.
+- [ ] Employee can see only permitted registers and their own records, and can add records only for themselves; employee cannot edit/delete records.
 - [ ] District representative can see/add only own records within assigned district.
-- [ ] CEO visibility is explicitly decided and tested.
+- [ ] CEO can read only own records and add own records; CEO cannot read other users' records or edit/delete any record.
 - [ ] No public signup grants Foundation access.
 - [ ] No service-role secret is shipped to the browser.
 - [ ] Existing records, custom columns, and photo/PDF attachments survive round-trip tests.
