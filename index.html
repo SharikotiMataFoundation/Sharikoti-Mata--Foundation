@@ -177,7 +177,7 @@ let cloudUser=null,cloudSaveTimer=null,cloudReady=false,cloudChannel=null,cloudA
 const STORAGE_KEY='smf_recordbook_v3';
 const OLD_STORAGE_KEY='smf_recordbook_v2';
 const defaultRegs=[
-{id:'staff',name:'कर्मचारी रजिस्टर',cols:['कर्मचारी ID','नाम','मोबाइल','पद','जॉइनिंग तारीख','प्रकार'],data:[['SMF/EMP/2024/018','Joginder Singh','98XXXXXX10','Director','01/04/2024','Full-time']]},
+{id:'staff',name:'कर्मचारी रजिस्टर',cols:['कर्मचारी ID','नाम','मोबाइल','पद','जॉइनिंग तारीख','प्रकार'],data:[]},
 {id:'gauvansh',name:'गौवंश रिकॉर्ड',cols:['टैग नंबर','नाम','नस्ल','उम्र','गाँव','स्वास्थ्य','आने की तारीख'],data:[]},
 {id:'donation',name:'दान रजिस्टर',cols:['तारीख','दाता का नाम','राशि (₹)','रसीद नंबर'],data:[]},
 {id:'expense',name:'खर्च रजिस्टर',cols:['तारीख','विवरण','राशि (₹)','वाउचर नंबर'],data:[]},
@@ -272,12 +272,15 @@ const defaultRegs=[
 {id:'accounts_audit',name:'Accounts & Audit Control Register',cols:['वित्तीय वर्ष','ऑडिटर/फर्म','नियुक्ति/AGM संदर्भ','लेखा पुस्तकों का स्थान','वार्षिक सत्यापन तारीख','ऑडिट स्थिति','बैलेंस शीट/P&L फाइल','टिप्पणी'],data:[]},
 {id:'share_register',name:'Share Capital & Transfer Register',cols:['सदस्य का नाम','शेयर प्रमाणपत्र संख्या','शेयरों की संख्या','प्रति शेयर मूल्य','कुल मूल्य','आवंटन/हस्तांतरण तारीख','बोर्ड स्वीकृति/प्रस्ताव','वर्तमान स्थिति'],data:[]}
 ];
+// This was the app's only demo/sample row. Keep it separate from legitimate
+// default reference data such as the Foundation's MOA and Articles registers.
+const demoSeedRows=new Map([['staff',new Set([JSON.stringify(['SMF/EMP/2024/018','Joginder Singh','98XXXXXX10','Director','01/04/2024','Full-time'])])]]);
 let regs=loadData(),currentReg='staff',editingIndex=null,editingAttachments={photo:'',pdf:''};
 const LOGO_KEY='smf_recordbook_logo_v1';
 function loadLogo(){try{const v=localStorage.getItem(LOGO_KEY);if(v){const img=document.getElementById('foundationLogo');img.src=v;img.style.display='block';document.getElementById('logoFallback').style.display='none';}}catch(e){}}
 function saveLogo(ev){const f=ev.target.files&&ev.target.files[0];if(!f)return;if(!f.type.startsWith('image/')){alert('कृपया इमेज फाइल चुनें।');return;}const rd=new FileReader();rd.onload=()=>{try{localStorage.setItem(LOGO_KEY,rd.result);loadLogo();alert('लोगो सेव हो गया।');}catch(e){alert('लोगो बहुत बड़ा है या ब्राउज़र स्टोरेज भर गया है। छोटी इमेज चुनें।');}};rd.readAsDataURL(f);}
 function loadData(){try{const x=JSON.parse(localStorage.getItem(STORAGE_KEY));if(Array.isArray(x)&&x.length)return normalizeRegs(x);const old=JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));if(Array.isArray(old)&&old.length){const migrated=normalizeRegs(old);localStorage.setItem(STORAGE_KEY,JSON.stringify(migrated));return migrated;}}catch(e){}return structuredCloneSafe(defaultRegs)}
-function normalizeRegs(input){const clean=input.filter(r=>r&&typeof r.id==='string'&&typeof r.name==='string'&&Array.isArray(r.cols)&&Array.isArray(r.data)).map(r=>({...r,cols:r.cols.map(String),data:r.data.map(row=>Array.isArray(row)?row:[])}));const ids=new Set(clean.map(r=>r.id));defaultRegs.forEach(r=>{if(!ids.has(r.id))clean.push(structuredCloneSafe(r));});return clean;}
+function normalizeRegs(input,stripDemoRows=false){const clean=input.filter(r=>r&&typeof r.id==='string'&&typeof r.name==='string'&&Array.isArray(r.cols)&&Array.isArray(r.data)).map(r=>({...r,cols:r.cols.map(String),data:r.data.map(row=>Array.isArray(row)?row:[]).filter(row=>!stripDemoRows||!demoSeedRows.get(r.id)?.has(JSON.stringify(row)))}));const ids=new Set(clean.map(r=>r.id));defaultRegs.forEach(r=>{if(!ids.has(r.id))clean.push(structuredCloneSafe(r));});return clean;}
 function structuredCloneSafe(x){return JSON.parse(JSON.stringify(x))}
 function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();setStatus(cloudUser&&cloudReady?'रिकॉर्ड मोबाइल और क्लाउड में सेव हो रहा है…':'रिकॉर्ड इस ब्राउज़र में सेव हुआ। क्लाउड सिंक के लिए Director लॉगिन करें।');if(cloudUser&&cloudReady&&!cloudApplyingRemote)scheduleCloudSave();}catch(e){alert('स्टोरेज भर गया या उपलब्ध नहीं है। पहले बैकअप डाउनलोड करें; बड़ी फोटो/PDF हटाएँ या छोटी फाइल चुनें।');setStatus('सेव नहीं हुआ: ब्राउज़र स्टोरेज भर गया।')}}
 function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -412,7 +415,7 @@ function cloudMessage(msg){const el=document.getElementById('cloudStatus');if(el
 function showCloudUser(){document.getElementById('cloudSignedOut').classList.toggle('hidden',!!cloudUser);document.getElementById('cloudSignedIn').classList.toggle('hidden',!cloudUser);document.getElementById('cloudUserLabel').textContent=cloudUser?'लॉगिन: '+cloudUser.email:'';}
 function setCloudRecoveryActions(importLocal,loadRemote){const a=document.getElementById('cloudImportLocalBtn'),b=document.getElementById('cloudLoadRemoteBtn');if(a)a.classList.toggle('hidden',!importLocal);if(b)b.classList.toggle('hidden',!loadRemote);}
 function getSavedLocalRegs(){
- const seededRows=new Map(defaultRegs.map(r=>[r.id,new Set(r.data.map(row=>JSON.stringify(row)))]));
+ const seededRows=demoSeedRows;
  for(const key of [STORAGE_KEY,OLD_STORAGE_KEY]){try{
   const value=JSON.parse(localStorage.getItem(key));if(!Array.isArray(value)||!value.length)continue;
   const cleaned=normalizeRegs(value).map(r=>({...r,data:r.data.filter(row=>row.some(cell=>String(cell??'').trim()!=='' )&&!seededRows.get(r.id)?.has(JSON.stringify(row)))}));
@@ -434,7 +437,7 @@ async function loadCloudForUser(user){
   const {data,error}=await cloudClient.from('smf_recordbook_cloud').select('record_data').eq('owner_id',user.id).maybeSingle();
   if(error)throw error;
   if(data&&Array.isArray(data.record_data)){
-   const remoteRegs=normalizeRegs(data.record_data),localRegs=getSavedLocalRegs();
+   const remoteRegs=normalizeRegs(data.record_data,true),localRegs=getSavedLocalRegs();
    if(localRegs&&JSON.stringify(localRegs)!==JSON.stringify(remoteRegs)){
     regs=localRegs;render();pendingCloudRecordData=remoteRegs;setAppVisibility(true);setCloudRecoveryActions(false,true);
     cloudMessage('⚠️ इस मोबाइल के स्थानीय रिकॉर्ड और क्लाउड रिकॉर्ड अलग हैं। स्थानीय रिकॉर्ड सुरक्षित रखे हैं। पहले बैकअप डाउनलोड करें, फिर क्लाउड रिकॉर्ड लोड करने का निर्णय लें।');return;
@@ -475,10 +478,10 @@ async function loadCloudRecordsAfterBackup(){
  if(!cloudUser||!Array.isArray(pendingCloudRecordData))return;
  if(!backupJSON()){cloudMessage('बैकअप डाउनलोड शुरू नहीं हुआ; क्लाउड रिकॉर्ड लोड नहीं किए गए।');return;}
  if(!confirm('JSON बैकअप डाउनलोड शुरू हुआ है। कृपया पहले डाउनलोड फोल्डर में बैकअप फाइल दिखाई देना सुनिश्चित करें। क्या आप क्लाउड रिकॉर्ड इस मोबाइल पर लोड करना चाहते हैं? इससे केवल इस ब्राउज़र की स्थानीय कॉपी बदलेगी; क्लाउड रिकॉर्ड नहीं बदलेंगे।'))return;
- regs=normalizeRegs(pendingCloudRecordData);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();pendingCloudRecordData=null;cloudReady=true;setCloudRecoveryActions(false,false);setAppVisibility(true);
+ regs=normalizeRegs(pendingCloudRecordData,true);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();pendingCloudRecordData=null;cloudReady=true;setCloudRecoveryActions(false,false);setAppVisibility(true);
  cloudMessage('☁️ क्लाउड रिकॉर्ड लोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
 }
-function startCloudRealtime(user){if(!cloudClient||!user)return;if(cloudChannel){cloudClient.removeChannel(cloudChannel);cloudChannel=null;}cloudChannel=cloudClient.channel('smf-recordbook-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'smf_recordbook_cloud',filter:'owner_id=eq.'+user.id},payload=>{if(!payload.new||!Array.isArray(payload.new.record_data)||payload.new.owner_id!==user.id)return;clearTimeout(cloudSaveTimer);cloudApplyingRemote=true;try{regs=normalizeRegs(payload.new.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ दूसरे डिवाइस से आए बदलाव सिंक हो गए।');}catch(e){cloudMessage('दूसरे डिवाइस का डेटा लागू नहीं हो सका।');}finally{cloudApplyingRemote=false;}}).subscribe(status=>{if(status==='SUBSCRIBED')cloudMessage('☁️ ऑनलाइन क्लाउड और लाइव सिंक चालू है।');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')cloudMessage('क्लाउड रिकॉर्ड सेव होंगे; लाइव सिंक कनेक्शन उपलब्ध नहीं है।');});}
+function startCloudRealtime(user){if(!cloudClient||!user)return;if(cloudChannel){cloudClient.removeChannel(cloudChannel);cloudChannel=null;}cloudChannel=cloudClient.channel('smf-recordbook-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'smf_recordbook_cloud',filter:'owner_id=eq.'+user.id},payload=>{if(!payload.new||!Array.isArray(payload.new.record_data)||payload.new.owner_id!==user.id)return;clearTimeout(cloudSaveTimer);cloudApplyingRemote=true;try{regs=normalizeRegs(payload.new.record_data,true);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ दूसरे डिवाइस से आए बदलाव सिंक हो गए।');}catch(e){cloudMessage('दूसरे डिवाइस का डेटा लागू नहीं हो सका।');}finally{cloudApplyingRemote=false;}}).subscribe(status=>{if(status==='SUBSCRIBED')cloudMessage('☁️ ऑनलाइन क्लाउड और लाइव सिंक चालू है।');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')cloudMessage('क्लाउड रिकॉर्ड सेव होंगे; लाइव सिंक कनेक्शन उपलब्ध नहीं है।');});}
 async function cloudLogin(){if(!cloudClient){cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट चालू करके पेज रिफ्रेश करें।');return;}const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;if(!email||!password){cloudMessage('ईमेल और पासवर्ड भरें।');return;}cloudMessage('लॉगिन हो रहा है…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error){cloudMessage('लॉगिन नहीं हुआ: '+error.message);return;}await loadCloudForUser(data.user);}
 
 async function cloudLogout(){if(!cloudClient)return;if(cloudChannel){await cloudClient.removeChannel(cloudChannel);cloudChannel=null;}clearTimeout(cloudSaveTimer);await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;pendingCloudRecordData=null;setCloudRecoveryActions(false,false);showCloudUser();setAppVisibility(false);cloudMessage('लॉगआउट हो गया। RecordBook देखने के लिए Director लॉगिन करें। स्थानीय बैकअप सुरक्षित रहेगा।');}
