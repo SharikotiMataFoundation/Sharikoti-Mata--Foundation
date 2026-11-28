@@ -51,6 +51,8 @@ body.printing> *:not(#printSheet){display:none!important}
 body.printing #printSheet{display:block!important;background:#fff;color:#17251e;padding:10mm;font-family:Arial,"Noto Sans Devanagari",sans-serif}
 @media print{body.printing{padding:0!important}body.printing #printSheet{display:block!important;padding:0!important} @page{size:A4;margin:12mm}}
 #appStatus{margin:8px 2px 0}
+
+.permission-row{display:grid;grid-template-columns:minmax(0,1fr) 70px 70px;gap:8px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);font-size:13px}.permission-row label{margin:0;display:flex;align-items:center;gap:6px}.permission-row input{width:auto;min-height:18px}.permission-head{font-weight:bold;background:#edf5ef;border-radius:7px}.permission-status{font-size:12px;color:#52645a;line-height:1.5;margin-top:8px}
 </style>
 </head>
 <body>
@@ -106,6 +108,19 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <button class="full secondary" onclick="openCustom()">＋ नया रजिस्टर</button>
 </div>
 <div class="tablewrap" id="tableArea"></div>
+</section>
+
+<section class="card hidden noprint" id="permissionManagerCard">
+<h2>🔐 Director — रजिस्टर-वार अनुमति</h2>
+<p class="note">यह स्क्रीन केवल सक्रिय Director खाते के लिए है। पहले साझा रजिस्टर सूची प्रकाशित करें, फिर सदस्य चुनकर View और Add की अनुमति दें। डेटाबेस की RLS नीति अंतिम सुरक्षा लागू करती है।</p>
+<div id="permissionManagerStatus" class="permission-status" aria-live="polite">अनुमति प्रबंधक लोड हो रहा है…</div>
+<div id="permissionManagerControls" class="hidden">
+<button class="secondary full" id="publishRegistersBtn" onclick="publishRegisterDefinitions()">📚 वर्तमान रजिस्टर सूची साझा डेटाबेस में प्रकाशित करें</button>
+<label for="permissionMemberSelect">सदस्य चुनें</label><select id="permissionMemberSelect" onchange="renderPermissionRows()"><option value="">सदस्य चुनें</option></select>
+<div class="permission-row permission-head"><span>रजिस्टर</span><span>View</span><span>Add</span></div>
+<div id="permissionRows"><p class="note">पहले सदस्य चुनें।</p></div>
+<button class="full" id="savePermissionsBtn" onclick="saveMemberPermissions()">अनुमति सेव करें</button>
+</div>
 </section>
 
 <section class="card">
@@ -333,11 +348,70 @@ function showInstallHelp(){alert('इंस्टॉल करने के ल�
 if('serviceWorker' in navigator && location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').then(()=>setStatus('ऑनलाइन RecordBook तैयार है। क्लाउड सिंक की स्थिति ऊपर देखें।')).catch(()=>setStatus('ऑनलाइन RecordBook तैयार है। क्लाउड सिंक के लिए इंटरनेट जाँचें।')))}
 
 
+
+// Director-only register permission manager. This does not activate shared-record sync.
+let permissionFoundationId=null,permissionMembers=[],permissionRegisters=[],permissionAssignments=[],permissionSelectedUser='';
+function permissionStatus(message){const el=document.getElementById('permissionManagerStatus');if(el)el.textContent=message;}
+async function initPermissionManager(user){
+ const card=document.getElementById('permissionManagerCard');if(card)card.classList.add('hidden');
+ if(!cloudClient||!user)return;
+ try{
+  const {data:foundation,error:foundationError}=await cloudClient.from('smf_foundations').select('id').eq('slug','sharikoti-mata-foundation').maybeSingle();
+  if(foundationError)throw foundationError;if(!foundation)return;
+  const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('role,status').eq('foundation_id',foundation.id).eq('user_id',user.id).maybeSingle();
+  if(memberError)throw memberError;if(!membership||membership.status!=='active'||membership.role!=='director')return;
+  permissionFoundationId=foundation.id;if(card)card.classList.remove('hidden');
+  await refreshPermissionManager();
+ }catch(error){permissionStatus('अनुमति प्रबंधक अभी उपलब्ध नहीं है। पहले PR #3, #4 और #6 की स्वीकृत SQL संरचना Supabase में लागू और जाँची जानी चाहिए। विवरण: '+(error.message||'डेटाबेस त्रुटि'));}
+}
+async function refreshPermissionManager(){
+ if(!permissionFoundationId)return;
+ permissionStatus('सदस्य, रजिस्टर और मौजूदा अनुमतियाँ लोड हो रही हैं…');
+ const [membersResult,registersResult,permissionsResult]=await Promise.all([
+  cloudClient.from('smf_foundation_members').select('user_id,role,status,district_code').eq('foundation_id',permissionFoundationId).eq('status','active').order('role'),
+  cloudClient.from('smf_foundation_registers').select('register_key,register_name,columns_data,sort_order').eq('foundation_id',permissionFoundationId).order('sort_order'),
+  cloudClient.from('smf_foundation_register_permissions').select('user_id,register_key,can_read,can_add').eq('foundation_id',permissionFoundationId)
+ ]);
+ const failure=membersResult.error||registersResult.error||permissionsResult.error;if(failure)throw failure;
+ permissionMembers=(membersResult.data||[]).filter(m=>m.role!=='director');permissionRegisters=registersResult.data||[];permissionAssignments=permissionsResult.data||[];
+ const select=document.getElementById('permissionMemberSelect');const previous=select.value;
+ select.innerHTML='<option value="">सदस्य चुनें</option>'+permissionMembers.map(m=>'<option value="'+esc(m.user_id)+'">'+esc(m.role.toUpperCase())+' · '+esc(m.user_id.slice(0,8))+(m.district_code?' · '+esc(m.district_code):'')+'</option>').join('');
+ document.getElementById('permissionManagerControls').classList.remove('hidden');
+ document.getElementById('publishRegistersBtn').classList.toggle('hidden',permissionRegisters.length>0);
+ if(previous&&permissionMembers.some(m=>m.user_id===previous))select.value=previous;
+ renderPermissionRows();
+ permissionStatus(permissionRegisters.length?'सदस्य: '+permissionMembers.length+' · साझा रजिस्टर: '+permissionRegisters.length+' · अनुमति सूची तैयार।':'सदस्य: '+permissionMembers.length+' · अभी साझा रजिस्टर प्रकाशित नहीं हैं। पहले ऊपर वाला बटन दबाएँ।');
+}
+async function publishRegisterDefinitions(){
+ if(!permissionFoundationId||!cloudUser||!confirm('इस मोबाइल/ब्राउज़र में मौजूद रजिस्टरों के नाम और कॉलम साझा डेटाबेस में प्रकाशित होंगे। रिकॉर्ड/फोटो/PDF अपलोड नहीं होंगे। आगे बढ़ें?'))return;
+ const rows=regs.map((r,index)=>({foundation_id:permissionFoundationId,register_key:r.id,register_name:r.name,columns_data:r.cols,sort_order:index,created_by:cloudUser.id}));
+ const {error}=await cloudClient.from('smf_foundation_registers').upsert(rows,{onConflict:'foundation_id,register_key'});
+ if(error){permissionStatus('रजिस्टर प्रकाशित नहीं हुए: '+error.message);return;}
+ await refreshPermissionManager();permissionStatus('रजिस्टरों के नाम और कॉलम प्रकाशित हो गए। कोई रिकॉर्ड आयात नहीं किया गया।');
+}
+function renderPermissionRows(){
+ const target=document.getElementById('permissionMemberSelect')?.value||'';permissionSelectedUser=target;const host=document.getElementById('permissionRows');if(!host)return;
+ if(!target){host.innerHTML='<p class="note">पहले सदस्य चुनें।</p>';return;}
+ if(!permissionRegisters.length){host.innerHTML='<p class="note">अभी कोई साझा रजिस्टर नहीं है। पहले रजिस्टर सूची प्रकाशित करें।</p>';return;}
+ host.innerHTML=permissionRegisters.map(r=>{const a=permissionAssignments.find(x=>x.user_id===target&&x.register_key===r.register_key);const read=!!a?.can_read,add=!!a?.can_add;return '<div class="permission-row"><span>'+esc(r.register_name)+'</span><label><input type="checkbox" data-register="'+esc(r.register_key)+'" data-permission="read" '+(read?'checked':'')+' onchange="permissionReadChanged(this)"> <span>देखें</span></label><label><input type="checkbox" data-register="'+esc(r.register_key)+'" data-permission="add" '+(add?'checked':'')+' '+(!read?'disabled':'')+'> <span>जोड़ें</span></label></div>';}).join('');
+}
+function permissionReadChanged(input){const key=input.dataset.register;const add=document.querySelector('input[data-register="'+CSS.escape(key)+'"][data-permission="add"]');if(add){add.disabled=!input.checked;if(!input.checked)add.checked=false;}}
+async function saveMemberPermissions(){
+ const target=document.getElementById('permissionMemberSelect')?.value||'';if(!permissionFoundationId||!target){permissionStatus('पहले सदस्य चुनें।');return;}
+ const member=permissionMembers.find(m=>m.user_id===target);if(!member||!['ceo','employee','district_rep'].includes(member.role)){permissionStatus('यह सदस्य अनुमति देने के योग्य सक्रिय भूमिका में नहीं है।');return;}
+ const selected=[];permissionRegisters.forEach(r=>{const read=document.querySelector('input[data-register="'+CSS.escape(r.register_key)+'"][data-permission="read"]');const add=document.querySelector('input[data-register="'+CSS.escape(r.register_key)+'"][data-permission="add"]');if(read?.checked)selected.push({foundation_id:permissionFoundationId,user_id:target,register_key:r.register_key,can_read:true,can_add:!!add?.checked,granted_by:cloudUser.id});});
+ permissionStatus('अनुमतियाँ सेव हो रही हैं…');
+ if(selected.length){const {error}=await cloudClient.from('smf_foundation_register_permissions').upsert(selected,{onConflict:'foundation_id,user_id,register_key'});if(error){permissionStatus('अनुमति सेव नहीं हुई: '+error.message);return;}}
+ const allowed=selected.map(x=>x.register_key);
+ for(const r of permissionRegisters){if(!allowed.includes(r.register_key)){const {error}=await cloudClient.from('smf_foundation_register_permissions').delete().eq('foundation_id',permissionFoundationId).eq('user_id',target).eq('register_key',r.register_key);if(error){permissionStatus('कुछ अनुमतियाँ सेव हुईं, लेकिन हटाने में त्रुटि आई: '+error.message);await refreshPermissionManager();return;}}}
+ await refreshPermissionManager();document.getElementById('permissionMemberSelect').value=target;renderPermissionRows();permissionStatus('चयनित सदस्य की रजिस्टर-वार अनुमतियाँ सेव हो गईं।');
+}
+
 function cloudMessage(msg){const el=document.getElementById('cloudStatus');if(el)el.textContent=msg;}
 function showCloudUser(){document.getElementById('cloudSignedOut').classList.toggle('hidden',!!cloudUser);document.getElementById('cloudSignedIn').classList.toggle('hidden',!cloudUser);document.getElementById('cloudUserLabel').textContent=cloudUser?'लॉगिन: '+cloudUser.email:'';}
 function scheduleCloudSave(){if(!cloudClient||!cloudUser)return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(saveCloudNow,900);}
 async function saveCloudNow(){if(!cloudClient||!cloudUser)return;try{const {error}=await cloudClient.from('smf_recordbook_cloud').upsert({owner_id:cloudUser.id,record_data:regs,updated_at:new Date().toISOString()},{onConflict:'owner_id'});if(error)throw error;cloudMessage('☁️ क्लाउड सिंक पूरा हुआ।');}catch(e){cloudMessage('क्लाउड सेव नहीं हुआ: '+(e.message||'टेबल/RLS सेटिंग जाँचें।'));}}
-async function loadCloudForUser(user){cloudUser=user;showCloudUser();cloudMessage('क्लाउड रिकॉर्ड लोड हो रहे हैं…');try{const {data,error}=await cloudClient.from('smf_recordbook_cloud').select('record_data').eq('owner_id',user.id).maybeSingle();if(error)throw error;if(data&&Array.isArray(data.record_data)){regs=normalizeRegs(data.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ क्लाउड रिकॉर्ड लोड हो गए।');}else{await saveCloudNow();cloudMessage('☁️ इस अकाउंट के लिए क्लाउड रिकॉर्ड तैयार हैं।');}startCloudRealtime(user);}catch(e){cloudMessage('क्लाउड लोड नहीं हुआ: '+(e.message||'SQL टेबल/RLS जाँचें।'));}}
+async function loadCloudForUser(user){cloudUser=user;showCloudUser();cloudMessage('क्लाउड रिकॉर्ड लोड हो रहे हैं…');try{const {data,error}=await cloudClient.from('smf_recordbook_cloud').select('record_data').eq('owner_id',user.id).maybeSingle();if(error)throw error;if(data&&Array.isArray(data.record_data)){regs=normalizeRegs(data.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ क्लाउड रिकॉर्ड लोड हो गए।');}else{await saveCloudNow();cloudMessage('☁️ इस अकाउंट के लिए क्लाउड रिकॉर्ड तैयार हैं।');}startCloudRealtime(user);await initPermissionManager(user);}catch(e){cloudMessage('क्लाउड लोड नहीं हुआ: '+(e.message||'SQL टेबल/RLS जाँचें।'));}}
 function startCloudRealtime(user){if(!cloudClient||!user)return;if(cloudChannel){cloudClient.removeChannel(cloudChannel);cloudChannel=null;}cloudChannel=cloudClient.channel('smf-recordbook-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'smf_recordbook_cloud',filter:'owner_id=eq.'+user.id},payload=>{if(!payload.new||!Array.isArray(payload.new.record_data)||payload.new.owner_id!==user.id)return;clearTimeout(cloudSaveTimer);cloudApplyingRemote=true;try{regs=normalizeRegs(payload.new.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ दूसरे डिवाइस से आए बदलाव सिंक हो गए।');}catch(e){cloudMessage('दूसरे डिवाइस का डेटा लागू नहीं हो सका।');}finally{cloudApplyingRemote=false;}}).subscribe(status=>{if(status==='SUBSCRIBED')cloudMessage('☁️ ऑनलाइन क्लाउड और लाइव सिंक चालू है।');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')cloudMessage('क्लाउड रिकॉर्ड सेव होंगे; लाइव सिंक कनेक्शन उपलब्ध नहीं है।');});}
 async function cloudLogin(){if(!cloudClient){cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट चालू करके पेज रिफ्रेश करें।');return;}const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;if(!email||!password){cloudMessage('ईमेल और पासवर्ड भरें।');return;}cloudMessage('लॉगिन हो रहा है…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error){cloudMessage('लॉगिन नहीं हुआ: '+error.message);return;}await loadCloudForUser(data.user);}
 async function cloudSignup(){if(!cloudClient){cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई।');return;}const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;if(!email||password.length<8){cloudMessage('ईमेल भरें और कम-से-कम 8 अक्षर का पासवर्ड रखें।');return;}cloudMessage('अकाउंट बनाया जा रहा है…');const {data,error}=await cloudClient.auth.signUp({email,password});if(error){cloudMessage('अकाउंट नहीं बना: '+error.message);return;}if(data.session&&data.user){await loadCloudForUser(data.user);}else{cloudMessage('अकाउंट अनुरोध भेज दिया गया। ईमेल पर पुष्टि लिंक आए तो पुष्टि करके लॉगिन करें।');}}
