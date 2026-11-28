@@ -56,14 +56,14 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select m.district_code
   from public.smf_foundation_members m
   where m.foundation_id = p_foundation_id
     and m.user_id = auth.uid()
     and m.status = 'active'
   limit 1;
-$;
+$$;
 create or replace function public.smf_is_foundation_director(p_foundation_id uuid)
 returns boolean
 language sql
