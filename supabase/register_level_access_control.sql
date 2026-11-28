@@ -13,7 +13,7 @@ begin;
 -- Every shared record must point to a register definition belonging to the
 -- same Foundation. RESTRICT prevents deleting a register that still has data.
 -- Fail clearly rather than silently orphaning or deleting existing records.
-do $
+do $smf_fk$
 begin
   if not exists (
     select 1
@@ -40,7 +40,7 @@ begin
       on delete restrict;
   end if;
 end
-$;
+$smf_fk$;
 
 create table if not exists public.smf_foundation_register_permissions (
   foundation_id uuid not null,
