@@ -28,7 +28,7 @@ grant select, insert, update, delete on public.smf_foundation_registers to authe
 drop policy if exists smf_registers_member_read on public.smf_foundation_registers;
 create policy smf_registers_member_read
 on public.smf_foundation_registers for select to authenticated
-using (public.smf_member_role(foundation_id) is not null);
+using (public.smf_is_foundation_director(foundation_id));
 
 drop policy if exists smf_registers_director_insert on public.smf_foundation_registers;
 create policy smf_registers_director_insert
