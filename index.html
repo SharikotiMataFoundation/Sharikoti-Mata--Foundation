@@ -69,7 +69,7 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <div id="cloudSignedIn" class="hidden"><p id="cloudUserLabel" class="note"></p><button class="danger" onclick="cloudLogout()">लॉगआउट</button></div>
 <p id="cloudStatus" class="note" aria-live="polite">क्लाउड कनेक्शन तैयार हो रहा है…</p>
 </section>
-<main id="appMain">
+<main id="appMain" class="hidden">
 <section class="card">
 <h2>📊 डैशबोर्ड</h2>
 <div class="stats">
@@ -437,8 +437,8 @@ async function loadCloudForUser(user){
 function startCloudRealtime(user){if(!cloudClient||!user)return;if(cloudChannel){cloudClient.removeChannel(cloudChannel);cloudChannel=null;}cloudChannel=cloudClient.channel('smf-recordbook-'+user.id).on('postgres_changes',{event:'*',schema:'public',table:'smf_recordbook_cloud',filter:'owner_id=eq.'+user.id},payload=>{if(!payload.new||!Array.isArray(payload.new.record_data)||payload.new.owner_id!==user.id)return;clearTimeout(cloudSaveTimer);cloudApplyingRemote=true;try{regs=normalizeRegs(payload.new.record_data);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();cloudMessage('☁️ दूसरे डिवाइस से आए बदलाव सिंक हो गए।');}catch(e){cloudMessage('दूसरे डिवाइस का डेटा लागू नहीं हो सका।');}finally{cloudApplyingRemote=false;}}).subscribe(status=>{if(status==='SUBSCRIBED')cloudMessage('☁️ ऑनलाइन क्लाउड और लाइव सिंक चालू है।');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')cloudMessage('क्लाउड रिकॉर्ड सेव होंगे; लाइव सिंक कनेक्शन उपलब्ध नहीं है।');});}
 async function cloudLogin(){if(!cloudClient){cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट चालू करके पेज रिफ्रेश करें।');return;}const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;if(!email||!password){cloudMessage('ईमेल और पासवर्ड भरें।');return;}cloudMessage('लॉगिन हो रहा है…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error){cloudMessage('लॉगिन नहीं हुआ: '+error.message);return;}await loadCloudForUser(data.user);}
 
-async function cloudLogout(){if(!cloudClient)return;if(cloudChannel){await cloudClient.removeChannel(cloudChannel);cloudChannel=null;}clearTimeout(cloudSaveTimer);await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;showCloudUser();setAppVisibility(true);cloudMessage('लॉगआउट हो गया। इस ब्राउज़र का स्थानीय बैकअप बना रहेगा।');}
-async function initCloud(){if(!cloudClient){cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट जाँचें।');return;}const {data,error}=await cloudClient.auth.getSession();if(error){cloudMessage(error.message);return;}if(data.session?.user)await loadCloudForUser(data.session.user);else{showCloudUser();cloudMessage('लॉगिन करें। अभी रिकॉर्ड केवल इस ब्राउज़र में सेव होंगे।');}}
+async function cloudLogout(){if(!cloudClient)return;if(cloudChannel){await cloudClient.removeChannel(cloudChannel);cloudChannel=null;}clearTimeout(cloudSaveTimer);await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;showCloudUser();setAppVisibility(false);cloudMessage('लॉगआउट हो गया। RecordBook देखने के लिए Director लॉगिन करें। स्थानीय बैकअप सुरक्षित रहेगा।');}
+async function initCloud(){if(!cloudClient){setAppVisibility(false);cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट जाँचें।');return;}const {data,error}=await cloudClient.auth.getSession();if(error){setAppVisibility(false);cloudMessage(error.message);return;}if(data.session?.user)await loadCloudForUser(data.session.user);else{showCloudUser();setAppVisibility(false);cloudMessage('RecordBook खोलने के लिए Foundation Director लॉगिन करें। बिना सत्यापित सदस्यता के रिकॉर्ड नहीं दिखाए जाएंगे।');}}
 render();loadLogo();setStatus('रिकॉर्ड इसी मोबाइल/ब्राउज़र में सेव होते हैं। सुरक्षित रखने के लिए बैकअप डाउनलोड करें।');initCloud();
 </script>
 </body>
