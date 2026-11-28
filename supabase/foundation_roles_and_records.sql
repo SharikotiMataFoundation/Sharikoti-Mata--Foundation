@@ -216,6 +216,26 @@ where f.slug = 'sharikoti-mata-foundation'
 on conflict (foundation_id, user_id)
 do update set role = 'director', status = 'active';
 
+-- Fail the migration if the configured Director Auth account is missing.
+-- This prevents a seemingly successful setup with zero active Directors.
+do $smf_director_check$
+begin
+  if not exists (
+    select 1
+    from public.smf_foundation_members m
+    join public.smf_foundations f on f.id = m.foundation_id
+    join auth.users u on u.id = m.user_id
+    where f.slug = 'sharikoti-mata-foundation'
+      and lower(u.email) = lower('sharikotimatafoundation@gmail.com')
+      and m.role = 'director'
+      and m.status = 'active'
+  ) then
+    raise exception
+      'Director account not found in Supabase Auth. Create/verify the Foundation Director login before applying this migration.';
+  end if;
+end
+$smf_director_check$;
+
 commit;
 
 -- Verification after running:
