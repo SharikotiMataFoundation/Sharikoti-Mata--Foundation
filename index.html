@@ -312,10 +312,10 @@ function closeModal(id){document.getElementById(id).classList.remove('active')}
 function openCustom(){document.getElementById('customName').value='';document.getElementById('customCols').value='';document.getElementById('customModal').classList.add('active')}
 function createRegister(){const name=document.getElementById('customName').value.trim(),cols=document.getElementById('customCols').value.split(',').map(x=>x.trim()).filter(Boolean);if(!name||!cols.length){alert('रजिस्टर का नाम और कम-से-कम एक कॉलम लिखें।');return}const id='custom_'+Date.now();regs.push({id,name,cols,data:[]});currentReg=id;persist();closeModal('customModal')}
 function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
-function downloadBlob(blob,name){try{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},10000);setStatus('डाउनलोड शुरू हुआ: '+name+' — डाउनलोड फोल्डर जाँचें।')}catch(e){alert('डाउनलोड शुरू नहीं हुआ। ब्राउज़र मेन्यू से Share/Download आजमाएँ।')}}
+function downloadBlob(blob,name){try{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},10000);setStatus('डाउनलोड शुरू हुआ: '+name+' — डाउनलोड फोल्डर में फाइल की पुष्टि करें।');return true}catch(e){alert('डाउनलोड शुरू नहीं हुआ। ब्राउज़र मेन्यू से Share/Download आजमाएँ।');return false}}
 function exportOne(id){const r=regs.find(x=>x.id===id);const rows=[r.cols,...r.data.map(row=>r.cols.map((_,i)=>row[i]??''))];const csv='\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8;'}),'SMF_'+r.name.replace(/[^a-z0-9_-]/gi,'_')+'.csv')}
 function exportCSV(){const lines=[];regs.forEach(r=>{lines.push([r.name].map(csvCell).join(','));lines.push(r.cols.map(csvCell).join(','));r.data.forEach(row=>lines.push(r.cols.map((_,i)=>row[i]??'').map(csvCell).join(',')));lines.push('')});downloadBlob(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8;'}),'SMF_All_Registers.csv')}
-function backupJSON(data=regs){downloadBlob(new Blob([JSON.stringify({app:'SHARIKOTI MATA FOUNDATION RecordBook',version:2,exportedAt:new Date().toISOString(),registers:data},null,2)],{type:'application/json'}),'SMF_RecordBook_Backup_'+new Date().toISOString().slice(0,10)+'.json')}
+function backupJSON(data=regs){return downloadBlob(new Blob([JSON.stringify({app:'SHARIKOTI MATA FOUNDATION RecordBook',version:2,exportedAt:new Date().toISOString(),registers:data},null,2)],{type:'application/json'}),'SMF_RecordBook_Backup_'+new Date().toISOString().slice(0,10)+'.json')}
 function restoreJSON(ev){const f=ev.target.files&&ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result);const data=Array.isArray(x)?x:x.registers;if(!Array.isArray(data)||!data.every(r=>r&&typeof r.name==='string'&&Array.isArray(r.cols)&&Array.isArray(r.data)))throw Error('invalid');if(!confirm('रिकवर करने पर मौजूदा डेटा बैकअप के डेटा से बदल जाएगा। पहले मौजूदा बैकअप डाउनलोड कर लें। आगे बढ़ें?'))return;regs=normalizeRegs(data);if(!regs.some(r=>r.id==='staff'))regs.unshift({id:'staff',name:'कर्मचारी रजिस्टर',cols:['कर्मचारी ID','नाम','मोबाइल','पद','जॉइनिंग तारीख','प्रकार'],data:[]});if(!regs.some(r=>r.id==='gauvansh'))regs.push({id:'gauvansh',name:'गौवंश रिकॉर्ड',cols:['टैग नंबर','नाम','नस्ल','उम्र','गाँव','स्वास्थ्य','आने की तारीख'],data:[]});currentReg=regs[0]?.id||'staff';persist();alert('बैकअप सफलतापूर्वक रिकवर हुआ। रिकॉर्ड की संख्या जाँच लें।')}catch(e){alert('यह सही RecordBook JSON बैकअप नहीं है। मूल बैकअप फाइल को न बदलें।')}finally{ev.target.value=''}};rd.readAsText(f)}
 function clearAll(){if(!confirm('सभी रजिस्टरों के रिकॉर्ड स्थायी रूप से हटेंगे। पहले बैकअप लें। जारी रखें?'))return;if(!confirm('आखिरी पुष्टि: क्या सारा डेटा मिटाना है?'))return;regs.forEach(r=>r.data=[]);persist()}
 function openCertificate(){const r=regs.find(x=>x.id==='staff');const select=document.getElementById('certStaff');select.innerHTML=r.data.map((row,i)=>`<option value="${i}">${esc(row[1]||row[0]||'कर्मचारी '+(i+1))}</option>`).join('');if(!r.data.length){alert('पहले कर्मचारी रजिस्टर में कर्मचारी जोड़ें।');return}document.getElementById('certDate').value=new Date().toISOString().slice(0,10);document.getElementById('certModal').classList.add('active')}
@@ -411,7 +411,15 @@ let pendingCloudRecordData=null;
 function cloudMessage(msg){const el=document.getElementById('cloudStatus');if(el)el.textContent=msg;}
 function showCloudUser(){document.getElementById('cloudSignedOut').classList.toggle('hidden',!!cloudUser);document.getElementById('cloudSignedIn').classList.toggle('hidden',!cloudUser);document.getElementById('cloudUserLabel').textContent=cloudUser?'लॉगिन: '+cloudUser.email:'';}
 function setCloudRecoveryActions(importLocal,loadRemote){const a=document.getElementById('cloudImportLocalBtn'),b=document.getElementById('cloudLoadRemoteBtn');if(a)a.classList.toggle('hidden',!importLocal);if(b)b.classList.toggle('hidden',!loadRemote);}
-function getSavedLocalRegs(){for(const key of [STORAGE_KEY,OLD_STORAGE_KEY]){try{const value=JSON.parse(localStorage.getItem(key));if(Array.isArray(value)&&value.length)return normalizeRegs(value);}catch(e){}}return null;}
+function getSavedLocalRegs(){
+ const seededRows=new Map(defaultRegs.map(r=>[r.id,new Set(r.data.map(row=>JSON.stringify(row)))]));
+ for(const key of [STORAGE_KEY,OLD_STORAGE_KEY]){try{
+  const value=JSON.parse(localStorage.getItem(key));if(!Array.isArray(value)||!value.length)continue;
+  const cleaned=normalizeRegs(value).map(r=>({...r,data:r.data.filter(row=>row.some(cell=>String(cell??'').trim()!=='' )&&!seededRows.get(r.id)?.has(JSON.stringify(row)))}));
+  if(cleaned.some(r=>r.data.length))return cleaned;
+ }catch(e){}}
+ return null;
+}
 function scheduleCloudSave(){if(!cloudClient||!cloudUser||!cloudReady)return;clearTimeout(cloudSaveTimer);cloudSaveTimer=setTimeout(saveCloudNow,900);}
 async function saveCloudNow(){if(!cloudClient||!cloudUser||!cloudReady)return;try{const {error}=await cloudClient.from('smf_recordbook_cloud').upsert({owner_id:cloudUser.id,record_data:regs,updated_at:new Date().toISOString()},{onConflict:'owner_id'});if(error)throw error;cloudMessage('☁️ क्लाउड सिंक पूरा हुआ।');}catch(e){cloudMessage('क्लाउड सेव नहीं हुआ: '+(e.message||'टेबल/RLS सेटिंग जाँचें।'));}}
 function setAppVisibility(visible){const main=document.getElementById('appMain');const nav=document.querySelector('.bottom');if(main)main.classList.toggle('hidden',!visible);if(nav)nav.classList.toggle('hidden',!visible);}
@@ -419,7 +427,7 @@ async function loadCloudForUser(user){
  cloudUser=user;cloudReady=false;pendingCloudRecordData=null;showCloudUser();setCloudRecoveryActions(false,false);setAppVisibility(false);
  cloudMessage('Foundation सदस्यता और भूमिका की जाँच हो रही है…');
  try{
-  const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status').eq('user_id',user.id).eq('status','active').maybeSingle();
+  const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status,smf_foundations!inner(slug)').eq('user_id',user.id).eq('status','active').eq('smf_foundations.slug','sharikoti-mata-foundation').maybeSingle();
   if(memberError)throw memberError;
   if(!membership){cloudMessage('इस अकाउंट को Foundation की सक्रिय सदस्यता नहीं मिली। पुराने व्यक्तिगत क्लाउड रिकॉर्ड नहीं खोले गए। Director से संपर्क करें।');return;}
   if(membership.role!=='director'){cloudMessage('आपकी भूमिका ('+membership.role+') दर्ज है, लेकिन साझा कर्मचारी RecordBook अभी तैयार नहीं है। सुरक्षा के लिए इस खाते को पुराने व्यक्तिगत रिकॉर्ड सिस्टम में प्रवेश नहीं दिया गया है।');return;}
@@ -441,19 +449,18 @@ async function loadCloudForUser(user){
 async function importLocalRecordsToCloud(){
  if(!cloudClient||!cloudUser||cloudReady)return;
  try{
-  const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status').eq('user_id',cloudUser.id).eq('status','active').maybeSingle();
+  const {data:membership,error:memberError}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status,smf_foundations!inner(slug)').eq('user_id',cloudUser.id).eq('status','active').eq('smf_foundations.slug','sharikoti-mata-foundation').maybeSingle();
   if(memberError)throw memberError;
   if(!membership||membership.role!=='director'){setCloudRecoveryActions(false,false);setAppVisibility(false);cloudMessage('Director सदस्यता की पुष्टि नहीं हुई; अपलोड रोक दिया गया।');return;}
   const localRegs=getSavedLocalRegs();
   if(!localRegs){cloudMessage('इस ब्राउज़र में पहले से सेव स्थानीय रिकॉर्ड नहीं मिले। नमूना/डिफ़ॉल्ट रिकॉर्ड अपलोड नहीं किए जाएंगे। पहले वास्तविक रिकॉर्ड सेव करें।');return;}
-  const uploadRegs=localRegs.map(r=>({...r,data:[...r.data]}));
-  const staff=uploadRegs.find(r=>r.id==='staff');
-  if(staff)staff.data=staff.data.filter(row=>!(row[0]==='SMF/EMP/2024/018'&&row[1]==='Joginder Singh'&&row[2]==='98XXXXXX10'&&row[3]==='Director'&&row[4]==='01/04/2024'&&row[5]==='Full-time'));
+  const uploadRegs=localRegs.map(r=>({...r,cols:[...r.cols],data:r.data.map(row=>[...row])}));
+  if(!uploadRegs.some(r=>r.data.length)){cloudMessage('डिफॉल्ट/नमूना प्रविष्टियाँ हटाने के बाद कोई वास्तविक रिकॉर्ड नहीं बचा। अपलोड रोक दिया गया है।');return;}
   const {data:existing,error}=await cloudClient.from('smf_recordbook_cloud').select('record_data').eq('owner_id',cloudUser.id).maybeSingle();
   if(error)throw error;
   if(existing&&Array.isArray(existing.record_data)){await loadCloudForUser(cloudUser);return;}
-  backupJSON(uploadRegs);
-  if(!confirm('पहले से सेव स्थानीय रिकॉर्ड का बैकअप डाउनलोड शुरू किया गया है। क्या आप यही रिकॉर्ड क्लाउड में अपलोड करना चाहते हैं? डिफ़ॉल्ट नमूना Director रिकॉर्ड अपलोड नहीं होगा। यह पहला क्लाउड रिकॉर्ड बनाएगा।'))return;
+  if(!backupJSON(uploadRegs)){cloudMessage('बैकअप डाउनलोड शुरू नहीं हुआ; क्लाउड अपलोड रोक दिया गया है।');return;}
+  if(!confirm('JSON बैकअप डाउनलोड शुरू हुआ है। कृपया पहले डाउनलोड फोल्डर में बैकअप फाइल दिखाई देना सुनिश्चित करें। क्या आप नीचे दिखाए गए वास्तविक स्थानीय रिकॉर्ड क्लाउड में अपलोड करना चाहते हैं? डिफॉल्ट नमूना प्रविष्टियाँ हटाई गई हैं। यह पहला क्लाउड रिकॉर्ड बनाएगा।'))return;
   const {error:saveError}=await cloudClient.from('smf_recordbook_cloud').upsert({owner_id:cloudUser.id,record_data:uploadRegs,updated_at:new Date().toISOString()},{onConflict:'owner_id'});
   if(saveError)throw saveError;
   cloudReady=true;setCloudRecoveryActions(false,false);cloudMessage('☁️ आपकी स्पष्ट अनुमति से स्थानीय रिकॉर्ड क्लाउड में अपलोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
@@ -461,8 +468,8 @@ async function importLocalRecordsToCloud(){
 }
 async function loadCloudRecordsAfterBackup(){
  if(!cloudUser||!Array.isArray(pendingCloudRecordData))return;
- backupJSON();
- if(!confirm('बैकअप डाउनलोड शुरू किया गया है। क्या आप क्लाउड रिकॉर्ड इस मोबाइल पर लोड करना चाहते हैं? इससे केवल इस ब्राउज़र की स्थानीय कॉपी बदलेगी; क्लाउड रिकॉर्ड नहीं बदलेंगे।'))return;
+ if(!backupJSON()){cloudMessage('बैकअप डाउनलोड शुरू नहीं हुआ; क्लाउड रिकॉर्ड लोड नहीं किए गए।');return;}
+ if(!confirm('JSON बैकअप डाउनलोड शुरू हुआ है। कृपया पहले डाउनलोड फोल्डर में बैकअप फाइल दिखाई देना सुनिश्चित करें। क्या आप क्लाउड रिकॉर्ड इस मोबाइल पर लोड करना चाहते हैं? इससे केवल इस ब्राउज़र की स्थानीय कॉपी बदलेगी; क्लाउड रिकॉर्ड नहीं बदलेंगे।'))return;
  regs=normalizeRegs(pendingCloudRecordData);localStorage.setItem(STORAGE_KEY,JSON.stringify(regs));render();pendingCloudRecordData=null;cloudReady=true;setCloudRecoveryActions(false,false);setAppVisibility(true);
  cloudMessage('☁️ क्लाउड रिकॉर्ड लोड हो गए।');startCloudRealtime(cloudUser);await initPermissionManager(cloudUser);
 }
