@@ -486,7 +486,120 @@ async function cloudLogin(){if(!cloudClient){cloudMessage('क्लाउड �
 
 async function cloudLogout(){if(!cloudClient)return;if(cloudChannel){await cloudClient.removeChannel(cloudChannel);cloudChannel=null;}clearTimeout(cloudSaveTimer);await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;pendingCloudRecordData=null;setCloudRecoveryActions(false,false);showCloudUser();setAppVisibility(false);cloudMessage('लॉगआउट हो गया। RecordBook देखने के लिए Director लॉगिन करें। स्थानीय बैकअप सुरक्षित रहेगा।');}
 async function initCloud(){if(!cloudClient){setAppVisibility(false);cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट जाँचें।');return;}const {data,error}=await cloudClient.auth.getSession();if(error){setAppVisibility(false);cloudMessage(error.message);return;}if(data.session?.user)await loadCloudForUser(data.session.user);else{showCloudUser();setAppVisibility(false);cloudMessage('RecordBook खोलने के लिए Foundation Director लॉगिन करें। बिना सत्यापित सदस्यता के रिकॉर्ड नहीं दिखाए जाएंगे।');}}
-render();loadLogo();setStatus('रिकॉर्ड इसी मोबाइल/ब्राउज़र में सेव होते हैं। सुरक्षित रखने के लिए बैकअप डाउनलोड करें।');initCloud();
+
+/* TEST-ONLY SHARED RECORD MODE.
+   Text fields are stored in smf_foundation_records. Attachments remain disabled
+   until a private Storage bucket and its RLS policies are configured. */
+let sharedFoundationId=null,sharedRole=null,sharedDistrict=null,sharedRowIds=new Map(),sharedRefreshBusy=false;
+async function sharedRefresh(showMessage=true){
+ if(!cloudClient||!cloudUser||!sharedFoundationId)return;
+ if(sharedRefreshBusy)return; sharedRefreshBusy=true;
+ try{
+  const {data:defs,error:de}=await cloudClient.from('smf_foundation_registers').select('register_key,register_name,columns_data,sort_order').eq('foundation_id',sharedFoundationId).order('sort_order');
+  if(de)throw de;
+  const {data:records,error:re}=await cloudClient.from('smf_foundation_records').select('id,register_key,record_data,created_at').eq('foundation_id',sharedFoundationId).order('created_at');
+  if(re)throw re;
+  const byKey=new Map();
+  (records||[]).forEach(x=>{if(!byKey.has(x.register_key))byKey.set(x.register_key,[]);byKey.get(x.register_key).push(x);});
+  const next=(defs||[]).map(d=>{
+   const rows=byKey.get(d.register_key)||[];
+   sharedRowIds.set(d.register_key,rows.map(x=>x.id));
+   return {id:d.register_key,name:d.register_name,cols:Array.isArray(d.columns_data)?d.columns_data.map(String):[],data:rows.map(x=>Array.isArray(x.record_data?.cells)?x.record_data.cells:[])};
+  });
+  regs=next;
+  if(!regs.some(r=>r.id===currentReg))currentReg=regs[0]?.id||'';
+  render();
+  if(showMessage)cloudMessage('☁️ साझा रजिस्टर लोड हुए। रिकॉर्ड Supabase से पढ़े जा रहे हैं।');
+ }catch(e){cloudMessage('साझा रिकॉर्ड लोड नहीं हुए: '+(e.message||'डेटाबेस/RLS जाँचें।'));throw e;}
+ finally{sharedRefreshBusy=false;}
+}
+function persist(){render();setStatus('साझा RecordBook: बदलाव Supabase में सेव किए जाते हैं।');}
+async function saveCloudNow(){/* Legacy JSON-blob writes are intentionally disabled in shared mode. */}
+async function loadCloudForUser(user){
+ cloudUser=user;cloudReady=false;pendingCloudRecordData=null;showCloudUser();setCloudRecoveryActions(false,false);setAppVisibility(false);
+ sharedFoundationId=null;sharedRole=null;sharedDistrict=null;sharedRowIds.clear();
+ cloudMessage('Foundation सदस्यता और साझा अनुमति जाँची जा रही है…');
+ try{
+  const {data:m,error}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status,district_code,smf_foundations!inner(slug)').eq('user_id',user.id).eq('status','active').eq('smf_foundations.slug','sharikoti-mata-foundation').maybeSingle();
+  if(error)throw error;
+  if(!m){cloudMessage('इस खाते की सक्रिय Foundation सदस्यता नहीं मिली।');return;}
+  sharedFoundationId=m.foundation_id;sharedRole=m.role;sharedDistrict=m.district_code||null;
+  if(!['director','ceo','employee','district_rep'].includes(sharedRole)){cloudMessage('इस भूमिका को RecordBook की अनुमति नहीं है।');return;}
+  await sharedRefresh(false);
+  cloudReady=true;setAppVisibility(true);
+  if(sharedRole==='director')await initPermissionManager(user);
+  startCloudRealtime(user);
+  cloudMessage(sharedRole==='director'?'☁️ Director साझा RecordBook चालू है।':'☁️ साझा RecordBook चालू है। केवल स्वीकृत रजिस्टर/अपने रिकॉर्ड उपलब्ध हैं।');
+  if(!regs.length&&sharedRole==='director')cloudMessage('पहले Director सेक्शन में “रजिस्टर सूची प्रकाशित करें” दबाकर रजिस्टर नाम और कॉलम प्रकाशित करें। कोई रिकॉर्ड आयात नहीं हुआ।');
+ }catch(e){cloudReady=false;setAppVisibility(false);cloudMessage('सुरक्षा/साझा डेटा जाँच विफल: '+(e.message||'RLS/SQL जाँचें।'));}
+}
+function startCloudRealtime(user){
+ if(!cloudClient||!user||!sharedFoundationId)return;
+ if(cloudChannel){cloudClient.removeChannel(cloudChannel);cloudChannel=null;}
+ cloudChannel=cloudClient.channel('smf-shared-records-'+sharedFoundationId+'-'+user.id)
+  .on('postgres_changes',{event:'*',schema:'public',table:'smf_foundation_records',filter:'foundation_id=eq.'+sharedFoundationId},()=>{sharedRefresh(false).catch(()=>{});})
+  .subscribe(status=>{if(status==='SUBSCRIBED')cloudMessage('☁️ साझा रिकॉर्ड लाइव अपडेट से जुड़े हैं।');else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')cloudMessage('रिकॉर्ड डेटाबेस से सेव/लोड होंगे; लाइव अपडेट कनेक्शन उपलब्ध नहीं है।');});
+}
+function renderTable(){
+ const r=regs.find(x=>x.id===currentReg),host=document.getElementById('tableArea');if(!host)return;
+ if(!r){host.innerHTML='<p class="note">इस खाते के लिए अभी कोई रजिस्टर उपलब्ध नहीं है। Director से अनुमति लें।</p>';return;}
+ const director=sharedRole==='director';
+ let out='<h3>'+esc(r.name)+'</h3><div class="actions noprint">'+(director||sharedRole==='ceo'||sharedRole==='employee'||sharedRole==='district_rep'?'<button onclick="openAdd(\''+esc(r.id)+'\')">＋ रिकॉर्ड जोड़ें</button>':'')+'<button class="secondary" onclick="exportOne(\''+esc(r.id)+'\')">इस रजिस्टर की CSV</button></div>';
+ if(!r.data.length)out+='<p class="note" style="padding:10px">अभी कोई साझा रिकॉर्ड नहीं है।</p>';
+ else out+='<table><thead><tr>'+r.cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'<th class="noprint">कार्य</th></tr></thead><tbody>'+r.data.map((row,i)=>'<tr>'+r.cols.map((_,j)=>'<td>'+esc(row[j])+'</td>').join('')+'<td class="noprint">'+(director?'<div class="actions"><button onclick="editRow('+i+')">✏️</button><button class="danger" onclick="deleteRow('+i+')">🗑️</button></div>':'केवल देखें')+'</td></tr>').join('')+'</tbody></table>';
+ host.innerHTML=out;
+}
+function editRow(i){
+ if(sharedRole!=='director'){alert('रिकॉर्ड बदलने का अधिकार केवल Director को है।');return;}
+ const r=regs.find(x=>x.id===currentReg);if(!r||!sharedRowIds.get(r.id)?.[i])return;
+ editingIndex=i;editingAttachments={photo:'',pdf:''};
+ document.getElementById('attachmentPhoto').value='';document.getElementById('attachmentPdf').value='';
+ document.getElementById('rowTitle').textContent='रिकॉर्ड बदलें — '+r.name;
+ document.getElementById('rowFields').innerHTML=r.cols.map((c,j)=>'<label>'+esc(c)+'</label><input id="field_'+j+'" value="'+esc(r.data[i][j]||'')+'">').join('');
+ document.getElementById('rowModal').classList.add('active');
+}
+async function saveRow(){
+ const r=regs.find(x=>x.id===currentReg);if(!r||!cloudReady)return;
+ if(document.getElementById('attachmentPhoto').files[0]||document.getElementById('attachmentPdf').files[0]){alert('फोटो/PDF अपलोड अभी सक्रिय नहीं है। सुरक्षित Storage और उसकी अनुमति जाँच पूरी होने तक फाइल न जोड़ें।');return;}
+ const cells=r.cols.map((_,i)=>document.getElementById('field_'+i).value.trim());
+ if(cells.every(v=>!v)&&editingIndex===null){alert('कम-से-कम एक जानकारी भरें।');return;}
+ try{
+  if(editingIndex===null){
+   const payload={foundation_id:sharedFoundationId,register_key:r.id,owner_user_id:cloudUser.id,created_by:cloudUser.id,district_code:sharedRole==='district_rep'?sharedDistrict:null,record_data:{cells}};
+   const {error}=await cloudClient.from('smf_foundation_records').insert(payload);if(error)throw error;
+  }else{
+   if(sharedRole!=='director'){alert('रिकॉर्ड बदलने का अधिकार केवल Director को है।');return;}
+   const id=sharedRowIds.get(r.id)?.[editingIndex];if(!id)throw new Error('रिकॉर्ड पहचान नहीं मिली; दोबारा रजिस्टर लोड करें।');
+   const {error}=await cloudClient.from('smf_foundation_records').update({record_data:{cells},updated_at:new Date().toISOString()}).eq('id',id);if(error)throw error;
+  }
+  editingIndex=null;closeModal('rowModal');await sharedRefresh(false);cloudMessage('☁️ रिकॉर्ड साझा डेटाबेस में सेव हो गया।');
+ }catch(e){alert('रिकॉर्ड सेव नहीं हुआ: '+(e.message||'अनुमति/नेटवर्क जाँचें।'));}
+}
+async function deleteRow(i){
+ if(sharedRole!=='director'){alert('रिकॉर्ड हटाने का अधिकार केवल Director को है।');return;}
+ if(!confirm('क्या यह साझा रिकॉर्ड हटाना है?'))return;
+ const r=regs.find(x=>x.id===currentReg),id=sharedRowIds.get(r?.id)?.[i];if(!id)return;
+ const {error}=await cloudClient.from('smf_foundation_records').delete().eq('id',id);
+ if(error){alert('रिकॉर्ड नहीं हटा: '+error.message);return;}
+ await sharedRefresh(false);cloudMessage('Director द्वारा रिकॉर्ड हटाया गया।');
+}
+async function createRegister(){
+ if(sharedRole!=='director'){alert('नया रजिस्टर केवल Director बना सकता है।');return;}
+ const name=document.getElementById('customName').value.trim(),cols=document.getElementById('customCols').value.split(',').map(x=>x.trim()).filter(Boolean);
+ if(!name||!cols.length){alert('रजिस्टर का नाम और कम-से-कम एक कॉलम लिखें।');return;}
+ const id='custom_'+Date.now();
+ const {error}=await cloudClient.from('smf_foundation_registers').insert({foundation_id:sharedFoundationId,register_key:id,register_name:name,columns_data:cols,sort_order:regs.length,created_by:cloudUser.id});
+ if(error){alert('रजिस्टर प्रकाशित नहीं हुआ: '+error.message);return;}
+ currentReg=id;closeModal('customModal');await sharedRefresh(false);await refreshPermissionManager();cloudMessage('नया साझा रजिस्टर बनाया गया।');
+}
+async function initCloud(){
+ if(!cloudClient){setAppVisibility(false);cloudMessage('क्लाउड लाइब्रेरी लोड नहीं हुई। इंटरनेट जाँचें।');return;}
+ const {data,error}=await cloudClient.auth.getSession();if(error){setAppVisibility(false);cloudMessage(error.message);return;}
+ if(data.session?.user)await loadCloudForUser(data.session.user);
+ else{showCloudUser();setAppVisibility(false);cloudMessage('साझा RecordBook खोलने के लिए Foundation खाते से लॉगिन करें।');}
+}
+
+render();loadLogo();setStatus('साझा RecordBook के लिए Foundation Director लॉगिन करें।');initCloud();
 </script>
 </body>
 </html>
