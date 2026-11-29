@@ -490,13 +490,16 @@ async function initCloud(){if(!cloudClient){setAppVisibility(false);cloudMessage
 /* TEST-ONLY SHARED RECORD MODE.
    Text fields are stored in smf_foundation_records. Attachments remain disabled
    until a private Storage bucket and its RLS policies are configured. */
-let sharedFoundationId=null,sharedRole=null,sharedDistrict=null,sharedRowIds=new Map(),sharedRefreshBusy=false;
+let sharedFoundationId=null,sharedRole=null,sharedDistrict=null,sharedRowIds=new Map(),sharedCanAdd=new Set(),sharedRefreshBusy=false;
 async function sharedRefresh(showMessage=true){
  if(!cloudClient||!cloudUser||!sharedFoundationId)return;
  if(sharedRefreshBusy)return; sharedRefreshBusy=true;
  try{
   const {data:defs,error:de}=await cloudClient.from('smf_foundation_registers').select('register_key,register_name,columns_data,sort_order').eq('foundation_id',sharedFoundationId).order('sort_order');
   if(de)throw de;
+  const {data:grants,error:ge}=sharedRole==='director'?{data:[],error:null}:await cloudClient.from('smf_foundation_register_permissions').select('register_key,can_read,can_add').eq('foundation_id',sharedFoundationId).eq('user_id',cloudUser.id);
+  if(ge)throw ge;
+  sharedCanAdd=new Set(sharedRole==='director'?(defs||[]).map(d=>d.register_key):(grants||[]).filter(g=>g.can_read&&g.can_add).map(g=>g.register_key));
   const {data:records,error:re}=await cloudClient.from('smf_foundation_records').select('id,register_key,record_data,created_at').eq('foundation_id',sharedFoundationId).order('created_at');
   if(re)throw re;
   const byKey=new Map();
@@ -506,7 +509,7 @@ async function sharedRefresh(showMessage=true){
    sharedRowIds.set(d.register_key,rows.map(x=>x.id));
    return {id:d.register_key,name:d.register_name,cols:Array.isArray(d.columns_data)?d.columns_data.map(String):[],data:rows.map(x=>Array.isArray(x.record_data?.cells)?x.record_data.cells:[])};
   });
-  regs=next;
+  regs=next.length?next:(sharedRole==='director'?structuredCloneSafe(defaultRegs).map(r=>({...r,data:[]})):[]);
   if(!regs.some(r=>r.id===currentReg))currentReg=regs[0]?.id||'';
   render();
   if(showMessage)cloudMessage('☁️ साझा रजिस्टर लोड हुए। रिकॉर्ड Supabase से पढ़े जा रहे हैं।');
@@ -517,7 +520,7 @@ function persist(){render();setStatus('साझा RecordBook: बदलाव 
 async function saveCloudNow(){/* Legacy JSON-blob writes are intentionally disabled in shared mode. */}
 async function loadCloudForUser(user){
  cloudUser=user;cloudReady=false;pendingCloudRecordData=null;showCloudUser();setCloudRecoveryActions(false,false);setAppVisibility(false);
- sharedFoundationId=null;sharedRole=null;sharedDistrict=null;sharedRowIds.clear();
+ sharedFoundationId=null;sharedRole=null;sharedDistrict=null;sharedRowIds.clear();sharedCanAdd.clear();
  cloudMessage('Foundation सदस्यता और साझा अनुमति जाँची जा रही है…');
  try{
   const {data:m,error}=await cloudClient.from('smf_foundation_members').select('foundation_id,role,status,district_code,smf_foundations!inner(slug)').eq('user_id',user.id).eq('status','active').eq('smf_foundations.slug','sharikoti-mata-foundation').maybeSingle();
@@ -544,7 +547,7 @@ function renderTable(){
  const r=regs.find(x=>x.id===currentReg),host=document.getElementById('tableArea');if(!host)return;
  if(!r){host.innerHTML='<p class="note">इस खाते के लिए अभी कोई रजिस्टर उपलब्ध नहीं है। Director से अनुमति लें।</p>';return;}
  const director=sharedRole==='director';
- let out='<h3>'+esc(r.name)+'</h3><div class="actions noprint">'+(director||sharedRole==='ceo'||sharedRole==='employee'||sharedRole==='district_rep'?'<button onclick="openAdd(\''+esc(r.id)+'\')">＋ रिकॉर्ड जोड़ें</button>':'')+'<button class="secondary" onclick="exportOne(\''+esc(r.id)+'\')">इस रजिस्टर की CSV</button></div>';
+ let out='<h3>'+esc(r.name)+'</h3><div class="actions noprint">'+(director||sharedCanAdd.has(r.id)?'<button onclick="openAdd(\''+esc(r.id)+'\')">＋ रिकॉर्ड जोड़ें</button>':'')+'<button class="secondary" onclick="exportOne(\''+esc(r.id)+'\')">इस रजिस्टर की CSV</button></div>';
  if(!r.data.length)out+='<p class="note" style="padding:10px">अभी कोई साझा रिकॉर्ड नहीं है।</p>';
  else out+='<table><thead><tr>'+r.cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'<th class="noprint">कार्य</th></tr></thead><tbody>'+r.data.map((row,i)=>'<tr>'+r.cols.map((_,j)=>'<td>'+esc(row[j])+'</td>').join('')+'<td class="noprint">'+(director?'<div class="actions"><button onclick="editRow('+i+')">✏️</button><button class="danger" onclick="deleteRow('+i+')">🗑️</button></div>':'केवल देखें')+'</td></tr>').join('')+'</tbody></table>';
  host.innerHTML=out;
@@ -560,6 +563,7 @@ function editRow(i){
 }
 async function saveRow(){
  const r=regs.find(x=>x.id===currentReg);if(!r||!cloudReady)return;
+ if(editingIndex===null&&sharedRole!=='director'&&!sharedCanAdd.has(r.id)){alert('इस रजिस्टर में रिकॉर्ड जोड़ने की अनुमति नहीं है।');return;}
  if(document.getElementById('attachmentPhoto').files[0]||document.getElementById('attachmentPdf').files[0]){alert('फोटो/PDF अपलोड अभी सक्रिय नहीं है। सुरक्षित Storage और उसकी अनुमति जाँच पूरी होने तक फाइल न जोड़ें।');return;}
  const cells=r.cols.map((_,i)=>document.getElementById('field_'+i).value.trim());
  if(cells.every(v=>!v)&&editingIndex===null){alert('कम-से-कम एक जानकारी भरें।');return;}
