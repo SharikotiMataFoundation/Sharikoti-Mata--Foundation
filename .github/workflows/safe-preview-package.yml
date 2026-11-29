@@ -1,0 +1,31 @@
+name: Safe Preview Package
+
+on:
+  push:
+    branches:
+      - feature/shared-recordbook-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/shared-recordbook-integration
+
+      - name: Create preview package
+        run: |
+          mkdir -p preview-output
+          tar --exclude='.git' --exclude='./preview-output' -czf preview-output/smf-recordbook-preview.tar.gz .
+
+      - name: Upload preview package
+        uses: actions/upload-artifact@v4
+        with:
+          name: smf-recordbook-preview
+          path: preview-output/smf-recordbook-preview.tar.gz
+          retention-days: 7
