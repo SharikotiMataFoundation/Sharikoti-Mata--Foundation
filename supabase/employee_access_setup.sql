@@ -75,6 +75,10 @@ drop policy if exists smf_profiles_read_self on public.smf_user_profiles;
 create policy smf_profiles_read_self on public.smf_user_profiles
   for select to authenticated using (user_id = auth.uid());
 
+drop policy if exists smf_profiles_director_read_team on public.smf_user_profiles;
+create policy smf_profiles_director_read_team on public.smf_user_profiles
+  for select to authenticated using (public.smf_is_director(foundation_owner_id));
+
 revoke all on public.smf_foundation_records from anon, authenticated;
 grant select, insert, update, delete on public.smf_foundation_records to authenticated;
 
