@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0a5a3a">
-<meta name="description" content="SHARIKOTI MATA FOUNDATION का मोबाइल RecordBook ऐप। कर्मचारी, गौवंश, दान, खर्च, रिपोर्ट और प्रमाणपत्र।">
+<meta name="description" content="SHARIKOTI MATA FOUNDATION — कर्मचारी, गौवंश, दान, खर्च, रिपोर्ट और प्रमाणपत्र।">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -51,10 +51,41 @@ body.printing> *:not(#printSheet){display:none!important}
 body.printing #printSheet{display:block!important;background:#fff;color:#17251e;padding:10mm;font-family:Arial,"Noto Sans Devanagari",sans-serif}
 @media print{body.printing{padding:0!important}body.printing #printSheet{display:block!important;padding:0!important} @page{size:A4;margin:12mm}}
 #appStatus{margin:8px 2px 0}
+/* refreshed foundation home screen */
+:root{--green:#075b3b;--light:#eaf6ef;--ink:#173329;--line:#d5e6dc;--gold:#d6a63c}
+body{background:#f2f7f3;color:var(--ink);font-family:Arial,"Noto Sans Devanagari",sans-serif;padding-bottom:82px}
+header{background:linear-gradient(115deg,#064d32,#087747);padding:16px 18px;gap:13px;min-height:94px;box-shadow:0 3px 12px #063c2940}
+.logo{width:64px;height:64px;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #001b1233}
+header h1{font-size:clamp(16px,4.2vw,23px);letter-spacing:.2px;line-height:1.18}
+header p{font-size:12px;opacity:.94}
+.hero{margin:0 0 12px;padding:25px 18px 22px;text-align:center;color:#fff;position:relative;overflow:hidden;background:linear-gradient(155deg,#087b50 0%,#0b9a62 45%,#c6e9d7 46%,#f7fff9 100%);border-bottom:4px solid #d9b34e}
+.hero:before{content:"";position:absolute;left:-8%;right:-8%;bottom:0;height:46%;background:linear-gradient(135deg,transparent 0 20%,#e9f7ee 20% 28%,transparent 28%),linear-gradient(45deg,transparent 0 32%,#d9eee1 32% 45%,transparent 45%);opacity:.9}
+.hero-inner{position:relative;z-index:1;max-width:780px;margin:auto}
+.hero-kicker{display:inline-block;background:#075b3b;color:#fff;padding:7px 22px;border-radius:30px;font-size:clamp(19px,5vw,27px);font-weight:800;box-shadow:0 4px 12px #064d3240}
+.hero-line{margin:12px 0 2px;color:#a72222;font-size:21px;font-weight:800;text-shadow:0 1px 0 #fff}
+.hero-scene{display:flex;align-items:center;justify-content:space-around;gap:12px;margin:13px auto 0;max-width:430px;color:#064d32}
+.hero-scene span{font-size:clamp(38px,12vw,65px);filter:drop-shadow(0 3px 2px #315a3d30)}
+.card{background:#fff;margin:12px;padding:16px;border-radius:20px;box-shadow:0 5px 18px #173b2810;border:1px solid #edf3ef}
+#cloudCard{background:linear-gradient(120deg,#effbf4,#fff);border:1px solid #b9dfca}
+#cloudCard h2{font-size:21px}
+h2{font-size:19px;color:var(--green);font-weight:800}
+.stats{gap:9px}
+.stat{background:linear-gradient(145deg,#e4f4eb,#f4fbf7);border:1px solid #d6eee0;border-radius:15px;padding:14px 5px}
+.stat b{font-size:22px;color:#102d21}.stat span{font-size:12px;font-weight:600}
+button,.button{border-radius:12px;padding:12px 13px;font-weight:700;min-height:42px;box-shadow:0 2px 5px #183e2a12}
+button.secondary{background:#53665c}button.gold{background:#825718}
+.grid{gap:9px}
+.bottom{padding:8px 3px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -3px 14px #163c2814;border-top:1px solid #dce9e1}
+.bottom button{font-size:12px;font-weight:700;min-height:48px;box-shadow:none}
+footer{padding:18px;color:#60756a}
+@media(min-width:760px){.hero{border-radius:0 0 22px 22px}.card{max-width:980px;margin:14px auto;padding:20px}}
+@media(max-width:380px){header{padding:12px}.logo{width:54px;height:54px}.stats{gap:6px}.stat b{font-size:19px}.card{margin:9px;padding:13px}}
+
 </style>
 </head>
 <body>
 <header><img id="foundationLogo" class="logo" alt="SHARIKOTI MATA FOUNDATION Logo" src="" style="display:none;object-fit:contain;padding:2px"><div id="logoFallback" class="logo">SMF</div><div><h1>SHARIKOTI MATA FOUNDATION</h1><p>CIN: U85300HP2021NPL008323</p></div></header>
+<section class="hero noprint" aria-label="Foundation welcome"><div class="hero-inner"><div class="hero-kicker">सेवा • संस्कार • समर्पण</div><div class="hero-line">॥ जय माता दी ॥</div><div class="hero-scene" aria-hidden="true"><span>🛕</span><span>🏔️</span><span>🐄</span></div></div></section>
 <section class="card noprint" id="installCard" style="margin-top:10px"><div class="grid"><button id="installBtn" onclick="installApp()" disabled>📲 मोबाइल में इंस्टॉल करें</button><button class="secondary" onclick="showInstallHelp()">इंस्टॉल सहायता</button></div><p id="appStatus" class="note" aria-live="polite">ऐप तैयार हो रहा है…</p></section>
 <section class="card noprint" id="cloudCard">
 <h2>☁️ ऑनलाइन क्लाउड लॉगिन</h2>
@@ -120,7 +151,7 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <p class="note">यहाँ बिल या दान रसीद का प्रिंट-योग्य प्रारूप तैयार करें। सेव करने के लिए संबंधित रजिस्टर में विवरण अलग से दर्ज करें। PDF बनाने के लिए प्रिंट स्क्रीन में “Save as PDF” चुनें।</p>
 <div class="grid"><button onclick="makeDocument('receipt')">दान रसीद तैयार करें</button><button class="secondary" onclick="makeDocument('bill')">बिल तैयार करें</button></div><div id="documentPreview" class="hidden"></div>
 </section>
-<section class="card">
+<section class="card" id="dataSafety">
 <h2>🛡️ डेटा सुरक्षा</h2>
 <p class="note">लॉगिन होने पर रिकॉर्ड इस अकाउंट के Supabase क्लाउड में भी सेव होते हैं। बिना लॉगिन के रिकॉर्ड केवल इसी ब्राउज़र में रहेंगे। फोन बदलने या ब्राउज़र डेटा मिटाने से पहले JSON बैकअप डाउनलोड करें।</p>
 <div class="grid"><button class="secondary" onclick="backupJSON()">पूरा बैकअप डाउनलोड</button><button class="danger" onclick="clearAll()">सारा डेटा मिटाएं</button></div><label for="logoUpload">फाउंडेशन का लोगो चुनें (JPG/PNG)</label><input id="logoUpload" type="file" accept="image/*" onchange="saveLogo(event)"><p class="note">लोगो इसी ब्राउज़र में सेव होगा। फोटो/PDF रिकॉर्ड के साथ जोड़े जा सकते हैं। बड़ी फाइलों से मोबाइल ब्राउज़र का स्टोरेज भर सकता है।</p>
@@ -132,6 +163,7 @@ body.printing #printSheet{display:block!important;background:#fff;color:#17251e;
 <button onclick="openAdd('staff')">👥<br>कर्मचारी</button>
 <button onclick="openAdd('gauvansh')">🐄<br>गौवंश</button>
 <button onclick="exportCSV()">📊<br>रिपोर्ट</button>
+<button onclick="document.getElementById('dataSafety').scrollIntoView({behavior:'smooth'})">⚙️<br>सेटिंग्स</button>
 </nav>
 
 <div class="modal" id="rowModal"><div class="box">
@@ -311,8 +343,8 @@ function csvCell(v){return '"'+String(v??'').replace(/"/g,'""')+'"'}
 function downloadBlob(blob,name){try{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},10000);setStatus('डाउनलोड शुरू हुआ: '+name+' — डाउनलोड फोल्डर जाँचें।')}catch(e){alert('डाउनलोड शुरू नहीं हुआ। ब्राउज़र मेन्यू से Share/Download आजमाएँ।')}}
 function exportOne(id){const r=regs.find(x=>x.id===id);if(!r||!canReadRegister(id)){alert('इस रजिस्टर की अनुमति नहीं है।');return}const rows=[r.cols,...visibleRows(r).map(x=>r.cols.map((_,i)=>x.row[i]??''))];const csv='\uFEFF'+rows.map(row=>row.map(csvCell).join(',')).join('\r\n');downloadBlob(new Blob([csv],{type:'text/csv;charset=utf-8;'}),'SMF_'+r.name.replace(/[^a-z0-9_-]/gi,'_')+'.csv')}
 function exportCSV(){const lines=[];visibleRegisters().forEach(r=>{lines.push([r.name].map(csvCell).join(','));lines.push(r.cols.map(csvCell).join(','));visibleRows(r).forEach(x=>lines.push(r.cols.map((_,i)=>x.row[i]??'').map(csvCell).join(',')));lines.push('')});downloadBlob(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8;'}),'SMF_All_Registers.csv')}
-function backupJSON(){const safeRegisters=visibleRegisters().map(r=>({...r,data:visibleRows(r).map(x=>x.row)}));downloadBlob(new Blob([JSON.stringify({app:'SHARIKOTI MATA FOUNDATION RecordBook',version:2,exportedAt:new Date().toISOString(),registers:safeRegisters},null,2)],{type:'application/json'}),'SMF_RecordBook_Backup_'+new Date().toISOString().slice(0,10)+'.json')}
-function restoreJSON(ev){if(!isDirector()){alert('बैकअप रिकवर करने का अधिकार केवल Director को है।');ev.target.value='';return}const f=ev.target.files&&ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result);const data=Array.isArray(x)?x:x.registers;if(!Array.isArray(data)||!data.every(r=>r&&typeof r.name==='string'&&Array.isArray(r.cols)&&Array.isArray(r.data)))throw Error('invalid');if(!confirm('रिकवर करने पर मौजूदा डेटा बैकअप के डेटा से बदल जाएगा। पहले मौजूदा बैकअप डाउनलोड कर लें। आगे बढ़ें?'))return;regs=normalizeRegs(data);if(!regs.some(r=>r.id==='staff'))regs.unshift({id:'staff',name:'कर्मचारी रजिस्टर',cols:['कर्मचारी ID','नाम','मोबाइल','पद','जॉइनिंग तारीख','प्रकार'],data:[]});if(!regs.some(r=>r.id==='gauvansh'))regs.push({id:'gauvansh',name:'गौवंश रिकॉर्ड',cols:['टैग नंबर','नाम','नस्ल','उम्र','गाँव','स्वास्थ्य','आने की तारीख'],data:[]});currentReg=regs[0]?.id||'staff';persist();alert('बैकअप सफलतापूर्वक रिकवर हुआ। रिकॉर्ड की संख्या जाँच लें।')}catch(e){alert('यह सही RecordBook JSON बैकअप नहीं है। मूल बैकअप फाइल को न बदलें।')}finally{ev.target.value=''}};rd.readAsText(f)}
+function backupJSON(){const safeRegisters=visibleRegisters().map(r=>({...r,data:visibleRows(r).map(x=>x.row)}));downloadBlob(new Blob([JSON.stringify({app:'SHARIKOTI MATA FOUNDATION',version:2,exportedAt:new Date().toISOString(),registers:safeRegisters},null,2)],{type:'application/json'}),'SMF_Foundation_Backup_'+new Date().toISOString().slice(0,10)+'.json')}
+function restoreJSON(ev){if(!isDirector()){alert('बैकअप रिकवर करने का अधिकार केवल Director को है।');ev.target.value='';return}const f=ev.target.files&&ev.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const x=JSON.parse(rd.result);const data=Array.isArray(x)?x:x.registers;if(!Array.isArray(data)||!data.every(r=>r&&typeof r.name==='string'&&Array.isArray(r.cols)&&Array.isArray(r.data)))throw Error('invalid');if(!confirm('रिकवर करने पर मौजूदा डेटा बैकअप के डेटा से बदल जाएगा। पहले मौजूदा बैकअप डाउनलोड कर लें। आगे बढ़ें?'))return;regs=normalizeRegs(data);if(!regs.some(r=>r.id==='staff'))regs.unshift({id:'staff',name:'कर्मचारी रजिस्टर',cols:['कर्मचारी ID','नाम','मोबाइल','पद','जॉइनिंग तारीख','प्रकार'],data:[]});if(!regs.some(r=>r.id==='gauvansh'))regs.push({id:'gauvansh',name:'गौवंश रिकॉर्ड',cols:['टैग नंबर','नाम','नस्ल','उम्र','गाँव','स्वास्थ्य','आने की तारीख'],data:[]});currentReg=regs[0]?.id||'staff';persist();alert('बैकअप सफलतापूर्वक रिकवर हुआ। रिकॉर्ड की संख्या जाँच लें।')}catch(e){alert('यह सही Foundation JSON बैकअप नहीं है। मूल बैकअप फाइल को न बदलें।')}finally{ev.target.value=''}};rd.readAsText(f)}
 function clearAll(){if(!isDirector()){alert('सारा डेटा मिटाने का अधिकार केवल Director को है।');return}if(!confirm('सभी रजिस्टरों के रिकॉर्ड स्थायी रूप से हटेंगे। पहले बैकअप लें। जारी रखें?'))return;if(!confirm('आखिरी पुष्टि: क्या सारा डेटा मिटाना है?'))return;regs.forEach(r=>r.data=[]);persist()}
 function openCertificate(){const r=regs.find(x=>x.id==='staff');if(!canReadRegister('staff')){alert('कर्मचारी रजिस्टर की अनुमति नहीं है।');return}const staffRows=visibleRows(r);const select=document.getElementById('certStaff');select.innerHTML=staffRows.map((x,i)=>`<option value="${i}">${esc(x.row[1]||x.row[0]||'कर्मचारी '+(i+1))}</option>`).join('');if(!staffRows.length){alert('आपके खाते में कर्मचारी रिकॉर्ड उपलब्ध नहीं है।');return}document.getElementById('certDate').value=new Date().toISOString().slice(0,10);document.getElementById('certModal').classList.add('active')}
 function generateCertificate(){const r=regs.find(x=>x.id==='staff'),row=visibleRows(r)[Number(document.getElementById('certStaff').value)]?.row;if(!row)return;const type=document.getElementById('certType').value,no=document.getElementById('certNo').value.trim(),date=document.getElementById('certDate').value,details=document.getElementById('certDetails').value.trim(),sign=document.getElementById('certSign').value;const name=row[1]||'',designation=row[3]||'',join=row[4]||'';const text=type==='नियुक्ति प्रमाणपत्र'?`यह प्रमाणित किया जाता है कि ${name} को संस्था में ${designation} के पद पर ${join||'उल्लेखित तारीख से'} नियुक्त/कार्यरत दर्ज किया गया है।`:type==='अनुभव प्रमाणपत्र'?`यह प्रमाणित किया जाता है कि ${name} ने संस्था में ${designation} के रूप में ${details||('जॉइनिंग तारीख '+join)} के दौरान सेवाएँ दी हैं।`:type==='कार्यकाल प्रमाणपत्र'?`यह प्रमाणित किया जाता है कि ${name} का संस्था में ${designation} के पद पर कार्यकाल ${details||('जॉइनिंग तारीख '+join)} के अनुसार दर्ज है।`:`यह प्रमाणित किया जाता है कि ${name} संस्था में ${designation} के रूप में सेवा दे रहे/रही हैं। ${details}`;
